@@ -5321,6 +5321,79 @@ function orgBudgetRows(){
              total: r2(basic + epf + soc + eis + hrd) };
   });
 }
+
+function orgMarginPct(){
+  const raw = state.settings && state.settings.orgMarginPct;
+  if(raw === undefined || raw === null || raw === '') return 20;
+  const v = num(raw);
+  return (isFinite(v) && v > 0 && v <= 90) ? v : 20;
+}
+function orgActualMonthly(){
+  const month = todayYMD().slice(0, 7);
+  const act = state.employees.filter(e => e.status === 'active');
+  let cost = 0, gross = 0;
+  act.forEach(e => { try { const s = statutoryFor(e, month); cost += s.cost; gross += s.gross; } catch(err){} });
+  return { count: act.length, gross: r2(gross), cost: r2(cost) };
+}
+function orgBudgetBase(){
+  const sb = salaryBands(); if(!sb) return null;
+  let basic = 0, epf = 0, soc = 0, eis = 0, hrd = 0, seats = 0;
+  ORG_SEATS.forEach(s => {
+    const b = sb[s.id]; if(!b || b.min == null || b.max == null) return;
+    const w = (Number(b.min) + Number(b.max)) / 2;
+    seats += 1;
+    basic += w * 12;
+    epf += Math.ceil(w * (w <= PACK.epf.band ? PACK.epf.erLow : PACK.epf.erHigh)) * 12;
+    soc += r2(Math.min(w, PACK.socso.ceiling) * PACK.socso.er) * 12;
+    eis += r2(Math.min(w, PACK.eis.ceiling) * PACK.eis.er) * 12;
+    hrd += r2(w * PACK.hrd.standard) * 12;
+  });
+  return { seats, basic: r2(basic), epf: r2(epf), soc: r2(soc), eis: r2(eis), hrd: r2(hrd), total: r2(basic + epf + soc + eis + hrd) };
+}
+function orgUtilBlock(){
+  const sb = salaryBands(); if(!sb) return '';
+  const base = orgBudgetBase(); if(!base) return '';
+  const act = orgActualMonthly();
+  const f = n => 'RM ' + Number(n).toLocaleString('en-MY', { maximumFractionDigits: 0 });
+  const now = new Date();
+  const monthsDone = now.getMonth() + 1;
+  const annualActual = r2(act.cost * 12);
+  const util = base.total ? (annualActual / base.total * 100) : 0;
+  const ytdBudget = r2(base.total * monthsDone / 12);
+  const ytdActual = r2(act.cost * monthsDone);
+  const margin = orgMarginPct();
+  const revenueAnnual = act.cost ? r2(annualActual / (margin / 100)) : 0;
+  const revenueMonthly = act.cost ? r2(act.cost / (margin / 100)) : 0;
+  const rows = [10, 15, 20, 25, 30].map(m => ({ m, rev: r2(annualActual / (m / 100)) }));
+  return `<div class="panel" style="margin-top:16px">
+    <div class="panel-h"><h2>Budget utilisation &amp; revenue cover — as at ${esc(fmtDate(nowLocalISO()))}</h2><span class="ref">HR Manager / Managing Director only</span></div>
+    <div class="panel-b">
+      <div class="grid g4" style="margin-bottom:12px">
+        <div class="stat"><div class="k">Active headcount</div><div class="v">${act.count}</div><div class="f">of ${base.seats} budgeted seats · ${Math.max(0, base.seats - act.count)} vacant</div></div>
+        <div class="stat"><div class="k">Actual monthly payroll</div><div class="v">${f(act.cost)}</div><div class="f">all-in · gross ${f(act.gross)}</div></div>
+        <div class="stat s-green"><div class="k">Annualised actual</div><div class="v">${f(annualActual)}</div><div class="f">against ${f(base.total)} 2026 budget</div></div>
+        <div class="stat s-brass"><div class="k">Budget utilisation</div><div class="v">${util.toFixed(1)}%</div><div class="f">${util <= 100 ? 'budget available' : 'above the budgeted establishment'}</div></div>
+      </div>
+      <table class="reg" style="margin-bottom:12px">
+        <thead><tr><th>Basis</th><th class="r">Budget (12 seats, band mid-point)</th><th class="r">Actual (active employees)</th><th class="r">Variance</th></tr></thead>
+        <tbody>
+          <tr><td>Year to date · Jan – ${now.toLocaleString('en-MY', { month: 'short' })} (${monthsDone} month${monthsDone === 1 ? '' : 's'})</td><td class="r">${f(ytdBudget)}</td><td class="r">${f(ytdActual)}</td><td class="r">${f(ytdBudget - ytdActual)}</td></tr>
+          <tr><td>Full year (annualised)</td><td class="r">${f(base.total)}</td><td class="r">${f(annualActual)}</td><td class="r">${f(base.total - annualActual)}</td></tr>
+        </tbody>
+      </table>
+      <div class="split-line" style="align-items:end;gap:14px;flex-wrap:wrap;margin-bottom:8px">
+        <div class="field" style="max-width:150px"><label>Profit margin %</label>
+          <input type="number" step="0.5" min="1" max="90" data-orgmargin value="${margin}"></div>
+        <span class="tiny dim">Revenue required = annualised all-in payroll ÷ profit margin. At <b>${margin}%</b> margin you need <b>${f(revenueAnnual)}</b> a year (${f(revenueMonthly)} a month) to cover the payroll.</span>
+      </div>
+      <table class="reg">
+        <thead><tr><th>If profit margin is</th><th class="r">Revenue required · year</th><th class="r">Revenue required · month</th></tr></thead>
+        <tbody>${rows.map(r => `<tr${r.m === margin ? ' style="background:#f3f7ef"' : ''}><td>${r.m}%</td><td class="r">${f(r.rev)}</td><td class="r">${f(r.rev / 12)}</td></tr>`).join('')}</tbody>
+      </table>
+      <p class="tiny dim" style="margin:10px 0 0">Actual payroll is computed from the active employees in the register (gross pay + employer EPF, SOCSO, EIS and HRD levy for the current month), annualised. The budget is the 2026 establishment at the mid-point of each salary band. Revenue cover assumes the profit margin is profit before payroll, and that the payroll is the only cost to cover. Reference only.</p>
+    </div>
+  </div>`;
+}
 function orgBudgetBlock(){
   const rows = orgBudgetRows(); if(!rows) return '';
   const f = n => 'RM ' + Number(n).toLocaleString('en-MY', { maximumFractionDigits: 0 });
@@ -5689,7 +5762,8 @@ function renderOrg(){
   ${un.length ? `<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>Staff not mapped to a seat</h2><span class="ref">${un.length}</span></div><div class="panel-b"><p class="tiny dim" style="margin-top:0">Their <b>Position</b> does not match any title in the charter. Open a seat below and assign them, so headcount and the statutory role record line up.</p><div class="og-unlinked">${un.map(e => `<span class="og-pill">${esc(e.name)}<i>${esc(e.position || 'no position')}</i></span>`).join('')}</div></div></div>` : ''}
   <div class="note" style="margin-top:12px">Source: ${esc(ORG_SRC.title)} — ${ORG_SRC.headcount} positions, ${ORG_SRC.grades} grades, two divisions. The Company Secretary (s.236, Companies Act 2016) is a statutory appointment usually outsourced and is excluded from headcount. Assigning a person to a seat records the role they hold; the charter text itself is reference material, not an employment term.</div>
   ${sb ? `<div class="note" style="margin-top:10px"><b>Basic salary bands</b> — ${esc(ORG_SALARY_NOTE)} Visible to the HR Manager and Managing Director only.</div>` : ''}
-  ${sb ? orgBudgetBlock() : ''}`;
+  ${sb ? orgBudgetBlock() : ''}
+  ${sb ? orgUtilBlock() : ''}`;
 }
 function orgSeatModal(id){
   const s = orgSeat(id); if(!s) return;
@@ -5748,6 +5822,7 @@ function bindOrg(){
     const el = ev.target; if(!el || !el.dataset) return;
     if(el.dataset.og) apply(el);
     if(el.dataset.orginc){ state.settings.orgIncPct = num(el.value); markDirty(); renderOrg(); }
+    if(el.dataset.orgmargin){ state.settings.orgMarginPct = num(el.value); markDirty(); renderOrg(); }
   });
 }
 
