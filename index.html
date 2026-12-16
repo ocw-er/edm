@@ -1060,6 +1060,59 @@ function upcomingItems(){
 }
 
 /* ---------- dashboard ---------- */
+/* ---------- dashboard: attendance results from ER Time ---------- */
+let ER_ATT = { month:'', rows:[], as_of:'', loading:false, error:'', ts:0 };
+function erTimeStoredToken(){ try { return localStorage.getItem('ertime.token') || ''; } catch(e){ return ''; } }
+function ensureErAtt(month){
+  if(ER_ATT.month === month && (ER_ATT.loading || ER_ATT.ts)) return;
+  const t = erTimeStoredToken();
+  if(!t){ ER_ATT = { month, rows:[], as_of:'', loading:false, error:'no-token', ts:0 }; return; }
+  ER_ATT = { month, rows:[], as_of:'', loading:true, error:'', ts:0 };
+  fetch(ERTIME_URL + '/api/edm/monthly?month=' + encodeURIComponent(month), { headers:{ 'X-EDM-Token': t } })
+    .then(r => r.json())
+    .then(j => {
+      if(!j.ok) throw new Error(j.error || 'ER Time refused the request');
+      ER_ATT = { month, rows:j.employees||[], as_of:j.as_of||'', loading:false, error:'', ts:Date.now() };
+      if(UI.view === 'dashboard') renderDashboard();
+    })
+    .catch(err => {
+      ER_ATT = { month, rows:[], as_of:'', loading:false, error:String(err.message||err), ts:Date.now() };
+      if(UI.view === 'dashboard') renderDashboard();
+    });
+}
+function dashAttendanceHTML(){
+  const month = UI.month;
+  ensureErAtt(month);
+  const act = state.employees.filter(isActive).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  if(!act.length) return '';
+  let inner = '';
+  if(ER_ATT.loading){
+    inner = '<div class="panel-b"><div class="empty tiny">Loading attendance from ER Time…</div></div>';
+  } else if(ER_ATT.error === 'no-token'){
+    inner = '<div class="panel-b"><div class="empty tiny">Not connected to ER Time yet — enter the ER Time sync token to see attendance results for every employee.<div style="margin-top:8px"><button class="btn btn-sm" data-action="ertime-token">Connect ER Time</button></div></div></div>';
+  } else if(ER_ATT.error){
+    inner = '<div class="panel-b"><div class="empty tiny">ER Time: ' + esc(ER_ATT.error) + '<div style="margin-top:8px"><button class="btn btn-sm" data-action="ertime-retry">Try again</button></div></div></div>';
+  } else {
+    const byEmail = {};
+    (ER_ATT.rows || []).forEach(r => { byEmail[String(r.email||'').toLowerCase()] = r; });
+    const rows = act.map(e => {
+      const r = byEmail[String(e.email||'').toLowerCase()];
+      if(!r) return '<tr><td><b>' + esc(e.name) + '</b><span class="dim tiny"> &middot; ' + esc(e.position||e.dept||'') + '</span></td><td colspan="6" class="tiny dim">' + (e.email ? 'not sent yet — push the roster from Organisation' : 'no email on record') + '</td></tr>';
+      return '<tr>' +
+        '<td><b>' + esc(e.name) + '</b><span class="dim tiny"> &middot; ' + esc(e.position||e.dept||'') + '</span></td>' +
+        '<td class="r mono"><b>' + num(r.days) + '</b></td>' +
+        '<td class="r mono">' + num(r.hours) + '</td>' +
+        '<td class="r mono">' + num(r.ot_hours) + '</td>' +
+        '<td class="r mono">' + num(r.unpaid_leave_days) + '</td>' +
+        '<td class="r mono">' + num(r.annual_taken_month) + ' <span class="dim tiny">/ ' + num(r.annual_taken_ytd) + ' ytd</span></td>' +
+        '<td class="r mono">' + num(r.sick_taken_month) + ' <span class="dim tiny">/ ' + num(r.sick_taken_ytd) + ' ytd</span></td>' +
+        '</tr>';
+    }).join('');
+    inner = '<div class="panel-b flush"><table class="reg"><thead><tr><th>Employee</th><th class="r">Days</th><th class="r">Hours</th><th class="r">OT h</th><th class="r">Unpaid leave</th><th class="r">Annual (m / ytd)</th><th class="r">Sick (m / ytd)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="panel-b" style="border-top:1px solid var(--line-soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tiny dim">Source: ER Time · as of ' + esc(String(ER_ATT.as_of||'').replace('T',' ').slice(0,16)) + ' · days = days with a clock-in punch; OT = hours over 8/day</span><span style="flex:1"></span><button class="btn btn-sm btn-ghost" data-action="ertime-dash-refresh">Refresh</button></div>';
+  }
+  return '<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>Attendance — ER Time <span class="tag">' + monthLabel(month) + '</span></h2><span class="ref">GPS clock-in · leave approvals</span></div>' + inner + '</div>';
+}
 function dashPayslipsHTML(){
   const month = UI.month;
   const list = state.employees.filter(isActive).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
@@ -1173,6 +1226,7 @@ function renderDashboard(){
     <div class="panel"><div class="panel-h"><h2>Employer statutory cost</h2><span class="ref">${monthLabel(month)}</span></div><div class="panel-b">${stack}<hr class="rule"><div class="split-line tiny dim" style="justify-content:space-between"><span>Cost per RM1 of gross</span><b class="mono" style="color:var(--navy)">RM ${money(erTotal/gross)}</b></div></div></div>
     <div class="panel"><div class="panel-h"><h2>Upcoming</h2><button class="btn btn-sm btn-ghost" data-action="goto-registers">Calendar →</button></div><div class="panel-b">${upHTML}<hr class="rule"><div class="dl"><div class="d">15 ${fmtDate(nextDueDate()).slice(3,6)}</div><div class="t">Next remittance<small>EPF · SOCSO · EIS · PCB</small></div><span class="tag tag-live">due</span></div></div></div>
   </div>
+  ${dashAttendanceHTML()}
   ${dashPayslipsHTML()}
   <div class="sec-title"><h2>Recent activity</h2><p>Audit trail · who changed what, and when</p></div>
   <div class="panel"><div class="panel-b"><div class="timeline">${state.log.slice(0,5).map(l=>'<div class="tl-item"><b>'+esc(l.action)+'</b> — '+esc(l.detail||l.target)+' · '+esc(l.who||'')+'<br><time>'+esc(new Date(l.ts).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+'</time></div>').join('')||'<div class="tiny dim">No activity yet.</div>'}</div></div></div>`;
@@ -2587,6 +2641,9 @@ document.addEventListener('click', ev => {
     case 'ps-print': printPayslip(id); break;
     case 'ps-print-all': printPayslipBatch(state.employees.filter(isActive)); break;
     case 'ertime-sync': syncErTime(); break;
+    case 'ertime-token': { ER_ATT = { month:'', rows:[], as_of:'', loading:false, error:'', ts:0 }; const tt = (prompt('Paste the ER Time sync token (ER Time → Admin → EDM sync token)') || '').trim(); if(tt){ try { localStorage.setItem('ertime.token', tt); } catch(e){} } renderAll(); break; }
+    case 'ertime-retry': { ER_ATT = { month:'', rows:[], as_of:'', loading:false, error:'', ts:0 }; if(UI.view==='dashboard') renderDashboard(); break; }
+    case 'ertime-dash-refresh': { ER_ATT = { month:'', rows:[], as_of:'', loading:false, error:'', ts:0 }; if(UI.view==='dashboard') renderDashboard(); break; }
     case 'add-appt': apptModal(id); break;
     case 'edit-appt': apptModal(id, el.dataset.aid); break;
     case 'save-appt': saveAppt(id, el.dataset.aid); break;
