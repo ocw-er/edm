@@ -5497,11 +5497,11 @@ function orgHolder(id){
   const direct = state.employees.find(e => e.seat === id && e.status !== 'resigned');
   if(direct) return { e:direct, how:'linked' };
   const t = orgNorm(s.title);
-  const m = state.employees.find(e => !e.seat && e.status !== 'resigned' && orgNorm(e.position) === t);
+  const m = state.employees.find(e => !e.seat && !e.seatNoAuto && e.status !== 'resigned' && orgNorm(e.position) === t);
   return m ? { e:m, how:'title' } : null;
 }
 function orgUnlinked(){
-  return state.employees.filter(e => e.status !== 'resigned' && !e.seat && !ORG_SEATS.some(s => orgNorm(s.title) === orgNorm(e.position)));
+  return state.employees.filter(e => e.status !== 'resigned' && !e.seat && (e.seatNoAuto || !ORG_SEATS.some(s => orgNorm(s.title) === orgNorm(e.position))));
 }
 function orgChildren(id){ return ORG_SEATS.filter(s => s.parent === id); }
 function orgFilters(){ if(!UI.org) UI.org = { q:'', div:'all', grade:'all', status:'all' }; return UI.org; }
@@ -5603,7 +5603,7 @@ function orgSeatModal(id){
     <div class="og-assign">
       <div class="field"><label>Person holding this seat</label>
         <select id="ogEmp"><option value="">— nobody assigned —</option>${act.map(e => `<option value="${e.id}"${h && h.e.id === e.id ? ' selected' : ''}>${esc(e.name)}${e.position ? ' · ' + esc(e.position) : ''}</option>`).join('')}</select>
-        <span class="hint">${h ? (h.how === 'title' ? 'Matched by position title — assign to make it explicit.' : 'Linked to this seat.') : 'Vacant seat.'}</span></div>
+        <span class="hint">${h ? (h.how === 'title' ? 'Matched by position title — assign to make it explicit, or Unassign to vacate.' : 'Linked to this seat.') : 'Vacant seat.'}</span></div>
     </div>`,
     `<button class="btn" data-action="close-modal">Close</button>${h ? `<button class="btn" data-action="org-clear" data-id="${s.id}">Unassign</button>` : ''}<button class="btn btn-primary" data-action="org-assign" data-id="${s.id}">Save seat holder</button>`);
 }
@@ -5614,16 +5614,27 @@ function orgAssign(id){
   if(!e){ orgClear(id); return; }
   state.employees.forEach(x => { if(x.seat === id) x.seat = null; });
   e.seat = id;
+  e.seatNoAuto = false;
   if(!e.position) e.position = s.title;
   logAction('Seat assigned', s.title, e.name + ' → seat ' + s.id.toUpperCase());
   markDirty(); closeModal(); renderAll();
   toast(e.name + ' recorded against ' + s.title);
 }
 function orgClear(id){
-  const s = orgSeat(id);
-  state.employees.forEach(x => { if(x.seat === id){ x.seat = null; logAction('Seat vacated', s.title, x.name); } });
+  const s = orgSeat(id); if(!s) return;
+  const t = orgNorm(s.title);
+  let vacated = 0;
+  state.employees.forEach(x => {
+    if(x.seat === id){ x.seat = null; vacated++; logAction('Seat vacated', s.title, x.name); }
+  });
+  state.employees.forEach(x => {
+    if(x.status !== 'resigned' && !x.seat && !x.seatNoAuto && orgNorm(x.position) === t){
+      x.seatNoAuto = true; vacated++;
+      logAction('Seat vacated', s.title, x.name + ' (position title no longer auto-matches)');
+    }
+  });
   markDirty(); closeModal(); renderAll();
-  toast('Seat ' + s.id.toUpperCase() + ' marked vacant');
+  toast(vacated ? 'Seat ' + s.id.toUpperCase() + ' marked vacant' : 'Seat ' + s.id.toUpperCase() + ' was already vacant');
 }
 function bindOrg(){
   const apply = el => { orgFilters()[el.dataset.og] = el.value; renderAll(); const q = $('#ogQ'); if(q && el.dataset.og === 'q'){ q.focus(); q.setSelectionRange(q.value.length, q.value.length); } };
