@@ -1003,7 +1003,7 @@ let UI = { view:'dashboard', month: ym(new Date()), q:'', dept:'', status:'activ
 const TITLES = {
   payslips:['Itemised <i>payslips</i>','Wages · attendance · claims · EA 1955 s.24','Payslips'],
   dashboard:['Compliance <em>dashboard</em>','Company register · Malaysia','Dashboard'],
-  organisation:['Organisation <em>structure</em>','13 graded seats · 2 divisions · role charter','Organisation'],
+  organisation:['Organisation <em>structure</em>','12 graded seats · 2 divisions · role charter','Organisation'],
   employees:['Employee <em>register</em>','Records · statutory identifiers','Employees'],
   handbook:['Handbook <em>acknowledgment</em>','Version control · read & sign-off record','Handbook'],
   library:['HR <em>library</em>','Legal document templates · signed copies · proof on file','Library'],
@@ -5248,10 +5248,10 @@ function bindAlogFilters(){
 
 
 /* ================================================================
-   ORGANISATION — 13 graded seats from the approved role charter
+   ORGANISATION — 12 graded seats from the approved role charter
    ================================================================ */
 const ORG_DIVS = { company:'Board & Shareholders', pc:'Projects & Commercial', fcs:'Finance & Corporate Services' };
-const ORG_SRC = { title:'Organisation Structure & Role Charter', headcount:13, grades:5, adopted:'16 Dec 2026' };
+const ORG_SRC = { title:'Organisation Structure & Role Charter', headcount:12, grades:5, adopted:'16 Dec 2026' };
 const ORG_SEATS =   [
     {
       "id": "s01",
@@ -5268,7 +5268,7 @@ const ORG_SEATS =   [
         "Sets corporate strategy, annual budgets and growth targets (C&I rooftop, NEM/CRESS, ground-mount and BESS pipeline).",
         "Discharges directors' duties under the Companies Act 2016 — act in good faith, avoid conflicts, ensure proper books and statutory filings.",
         "Approves major contracts, pricing strategy, banking facilities and tenders above delegated limits.",
-        "Leads, appraises and develops the management team; owns the succession and hiring plan for all 13 approved positions.",
+        "Leads, appraises and develops the management team; owns the succession and hiring plan for all 12 approved positions.",
         "Chairs monthly management reviews — project delivery, cash position, HSE performance and pipeline.",
         "Maintains principal-level relationships with clients, funders, TNB, SEDA and the Energy Commission."
       ],
@@ -5289,7 +5289,7 @@ const ORG_SEATS =   [
         "Governs project delivery across schedule, cost, quality and safety for all EPC and sub-contracted works.",
         "Leads tender and bid reviews (LSS, NEM, C&I) and approves method statements and execution plans.",
         "Manages main contracts and subcontractor performance, claims and variations.",
-        "Allocates engineering, site and technical resources across concurrent projects within the 13-pax structure.",
+        "Allocates engineering, site and technical resources across concurrent projects within the 12-pax structure.",
         "Acts as HSE focal point — maintains the HSE plan, site inductions and incident reporting under the OSH Act 1994 and FMA 1967.",
         "Deputises for the MD on operational matters and client escalations."
       ],
@@ -5303,8 +5303,8 @@ const ORG_SEATS =   [
       "tone": "green",
       "div": "fcs",
       "parent": "s01",
-      "team": "Oversees 4",
-      "reports": "Managing Director · Direct reports: 2 Managers, total 4",
+      "team": "Oversees 3",
+      "reports": "Managing Director · Direct reports: 1 Manager and 1 Executive, total 3",
       "scope": "Owns finance, accounting, treasury, corporate reporting and HR administration for the Company.",
       "duties": [
         "Leads budgeting, cash-flow forecasting, management accounts and the audit process.",
@@ -5396,26 +5396,6 @@ const ORG_SEATS =   [
       "note": ""
     },
     {
-      "id": "s26",
-      "title": "Manager, HR & Administration",
-      "gradeCode": "MANAGER",
-      "grade": "Manager",
-      "tone": "brass",
-      "div": "fcs",
-      "parent": "s03",
-      "team": "Team of 1",
-      "reports": "SM, Finance & Corporate Services · Direct reports: 1 Executive",
-      "scope": "Heads the HR & Administration department — recruitment, employee records, payroll inputs, industrial relations, training and office administration.",
-      "duties": [
-        "Maintains the employee register, personnel files, employment contracts and onboarding / offboarding checklists.",
-        "Prepares payroll inputs and statutory submissions (EPF, SOCSO, EIS, HRDF, PCB) with the Finance Manager.",
-        "Advises on the Employment Act 1955, Employment (Amendment) Act 2022 and the Employee Handbook; handles disciplinary and grievance matters.",
-        "Coordinates recruitment, training and the annual appraisal cycle.",
-        "Manages office administration, insurance renewals, licences and despatch."
-      ],
-      "note": ""
-    },
-    {
       "id": "s09",
       "title": "Senior Executive, Project Execution",
       "gradeCode": "SENIOR EXECUTIVE",
@@ -5497,10 +5477,10 @@ const ORG_SEATS =   [
       "grade": "Executive",
       "tone": "ink",
       "div": "fcs",
-      "parent": "s26",
+      "parent": "s03",
       "team": "Individual role",
-      "reports": "Manager, HR & Administration",
-      "scope": "Runs the day-to-day HR administration, employee records and office support for the 13-pax workforce.",
+      "reports": "SM, Finance & Corporate Services",
+      "scope": "Runs the day-to-day HR administration, employee records and office support for the 12-pax workforce.",
       "duties": [
         "Maintains personnel files, leave records, employment contracts and onboarding / offboarding checklists.",
         "Prepares payroll inputs and statutory submissions with the Finance Manager.",
@@ -5579,7 +5559,7 @@ function renderOrg(){
     <div class="stat s-brass"><div class="k">Divisions</div><div class="v">2</div><div class="f">Projects & Commercial · Finance</div></div>
     <div class="stat s-ink"><div class="k">Staff off-chart</div><div class="v">${un.length}</div><div class="f">${un.length ? 'not mapped to a seat' : 'everyone is mapped'}</div></div>
   </div>
-  <div class="sec-title"><h2>Organisation chart</h2><p>Grade, reporting line and holder for each of the 13 seats — click a card for its role charter</p></div>
+  <div class="sec-title"><h2>Organisation chart</h2><p>Grade, reporting line and holder for each of the 12 seats — click a card for its role charter</p></div>
   <div class="og-scroll">${ogTree()}</div>
   <div class="og-legend">${Object.entries(byGrade).map(([g, n]) => `<span><i class="lg t-${ORG_SEATS.find(s=>s.grade===g).tone}"></i>${esc(g)} · ${n}</span>`).join('')}</div>
 
