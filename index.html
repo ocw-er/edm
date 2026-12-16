@@ -3562,6 +3562,7 @@ function adminBlobPut(b){ try { localStorage.setItem(AV, JSON.stringify(b)); ret
 function redactState(s){
   const c = JSON.parse(JSON.stringify(s));
   (c.employees || []).forEach(function(e){ SALARY_FIELDS.forEach(function(k){ delete e[k]; }); });
+  if(c.settings){ delete c.settings.salaryBands; }
   c.log = (c.log || []).filter(function(l){ return !/RM\s?\d/.test(String(l.detail || '') + ' ' + String(l.target || '')); });
   c.redacted = true;
   return c;
@@ -5252,6 +5253,43 @@ function bindAlogFilters(){
    ================================================================ */
 const ORG_DIVS = { company:'Board & Shareholders', pc:'Projects & Commercial', fcs:'Finance & Corporate Services' };
 const ORG_SRC = { title:'Organisation Structure & Role Charter', headcount:12, grades:5, adopted:'16 Dec 2026' };
+
+/* Basic salary reference bands — indicative monthly basic (RM), Malaysian solar PV / BESS
+   industry, 2026. Reference for hiring only; not a contractual entitlement. Held in the
+   encrypted register state under settings.salaryBands and shown only on the HR Manager /
+   Managing Director door — removed from the HR Admin door copy and never in self-service. */
+const ORG_SALARY_DEFAULT = {
+  s01: { min: 18000, max: 30000 },
+  s02: { min: 12000, max: 18000 },
+  s03: { min: 11000, max: 16000 },
+  s04: { min: 8000,  max: 12000 },
+  s05: { min: 8000,  max: 12000 },
+  s27: { min: 7000,  max: 10500 },
+  s08: { min: 7000,  max: 10500 },
+  s09: { min: 5000,  max: 7500  },
+  s13: { min: 3800,  max: 5800  },
+  s14: { min: 3800,  max: 5800  },
+  s15: { min: 3500,  max: 5500  },
+  s17: { min: 3200,  max: 5000  }
+};
+const ORG_SALARY_NOTE = 'Reference only — indicative monthly basic for the Malaysian solar PV / BESS industry (2026), excluding allowances, bonus and statutory contributions. Adjust for experience and project scale.';
+function canSeeSalaryBands(){ return ROLE === 'hr' && HR_ROLE !== 'admin'; }
+function salaryBands(){
+  if(!canSeeSalaryBands()) return null;
+  if(!state.settings) state.settings = {};
+  if(!state.settings.salaryBands){
+    const b = {};
+    Object.keys(ORG_SALARY_DEFAULT).forEach(k => { b[k] = { min: ORG_SALARY_DEFAULT[k].min, max: ORG_SALARY_DEFAULT[k].max }; });
+    state.settings.salaryBands = b;
+    markDirty();
+  }
+  return state.settings.salaryBands;
+}
+function bandText(b){
+  if(!b || b.min == null || b.max == null) return '—';
+  const f = n => Number(n).toLocaleString('en-MY');
+  return 'RM ' + f(b.min) + ' – ' + f(b.max) + ' / month';
+}
 const ORG_SEATS =   [
     {
       "id": "s01",
@@ -5551,6 +5589,7 @@ function renderOrg(){
   const filled = ORG_SEATS.filter(s => orgHolder(s.id)).length;
   const un = orgUnlinked();
   const rows = orgRows();
+  const sb = salaryBands();
   const byGrade = {}; ORG_SEATS.forEach(s => byGrade[s.grade] = (byGrade[s.grade] || 0) + 1);
   $('#view-organisation').innerHTML = `
   <div class="grid g4" style="margin-bottom:14px">
@@ -5572,7 +5611,7 @@ function renderOrg(){
       <div class="field" style="align-self:end"><button class="btn btn-sm" data-action="org-reset">Clear</button></div>
     </div>
     <div class="panel-b flush"><table class="reg og-table">
-      <thead><tr><th>Seat</th><th>Role</th><th>Grade</th><th>Division</th><th>Reports to</th><th>Holder</th><th>Status</th></tr></thead>
+      <thead><tr><th>Seat</th><th>Role</th><th>Grade</th><th>Division</th><th>Reports to</th><th>Holder</th><th>Status</th>${sb ? '<th>Basic salary band</th>' : ''}</tr></thead>
       <tbody>${rows.map(s => {
         const h = orgHolder(s.id);
         return `<tr class="og-row" data-action="org-seat" data-id="${s.id}">
@@ -5583,20 +5622,25 @@ function renderOrg(){
           <td class="tiny">${esc(s.reports || '—')}</td>
           <td>${h ? esc(h.e.name) + (h.how === 'title' ? ' <span class="tiny dim">by title</span>' : '') : '<span class="dim">—</span>'}</td>
           <td>${h ? '<span class="tag tag-pass">Filled</span>' : '<span class="tag tag-warn">Vacant</span>'}</td>
+          ${sb ? `<td class="tiny" style="white-space:nowrap">${esc(bandText(sb[s.id]))}</td>` : ''}
         </tr>`;
-      }).join('') || '<tr><td colspan="7" class="dim">No seats match those filters.</td></tr>'}</tbody>
+      }).join('') || '<tr><td colspan="${sb ? 8 : 7}" class="dim">No seats match those filters.</td></tr>'}</tbody>
     </table></div>
   </div>
   ${un.length ? `<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>Staff not mapped to a seat</h2><span class="ref">${un.length}</span></div><div class="panel-b"><p class="tiny dim" style="margin-top:0">Their <b>Position</b> does not match any title in the charter. Open a seat below and assign them, so headcount and the statutory role record line up.</p><div class="og-unlinked">${un.map(e => `<span class="og-pill">${esc(e.name)}<i>${esc(e.position || 'no position')}</i></span>`).join('')}</div></div></div>` : ''}
-  <div class="note" style="margin-top:12px">Source: ${esc(ORG_SRC.title)} — ${ORG_SRC.headcount} positions, ${ORG_SRC.grades} grades, two divisions. The Company Secretary (s.236, Companies Act 2016) is a statutory appointment usually outsourced and is excluded from headcount. Assigning a person to a seat records the role they hold; the charter text itself is reference material, not an employment term.</div>`;
+  <div class="note" style="margin-top:12px">Source: ${esc(ORG_SRC.title)} — ${ORG_SRC.headcount} positions, ${ORG_SRC.grades} grades, two divisions. The Company Secretary (s.236, Companies Act 2016) is a statutory appointment usually outsourced and is excluded from headcount. Assigning a person to a seat records the role they hold; the charter text itself is reference material, not an employment term.</div>
+  ${sb ? `<div class="note" style="margin-top:10px"><b>Basic salary bands</b> — ${esc(ORG_SALARY_NOTE)} Visible to the HR Manager and Managing Director only.</div>` : ''}`;
 }
 function orgSeatModal(id){
   const s = orgSeat(id); if(!s) return;
   const h = orgHolder(id);
   const act = state.employees.filter(e => e.status !== 'resigned');
+  const sb = salaryBands();
+  const band = sb && sb[s.id] ? bandText(sb[s.id]) : '';
   openModal(s.title, `
     <div class="og-modal-h"><span class="og-grade">${esc(s.grade)}</span><span class="tiny dim">Seat ${s.id.toUpperCase()} · ${esc(ORG_DIVS[s.div])}</span></div>
     <div class="og-rep"><b>Reports to</b> ${esc(s.reports || '—')}${s.team ? ` · <b>${esc(s.team)}</b>` : ''}</div>
+    ${band ? `<div class="og-rep"><b>Basic salary range</b> ${esc(band)} <span class="tiny dim">· reference for hiring · HR Manager / Managing Director only</span></div>` : ''}
     <h4 class="og-h4">Job scope</h4><p class="og-scope">${esc(s.scope || '—')}</p>
     <h4 class="og-h4">Key responsibilities</h4>
     <ul class="og-duties">${(s.duties || []).map(d => `<li>${esc(d)}</li>`).join('') || '<li class="dim">Not stated in the charter.</li>'}</ul>
