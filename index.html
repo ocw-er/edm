@@ -772,6 +772,7 @@ function blankEmp(){
     pdpConsent:'', pdpScope:'employment',
     docs:{ contract:false, id:false, handbook:false, medical:false },
     legalDocs:{},
+    appts:[], events:[], tasks:[],
     hbAcks:[], benefits:[], discipline:[],
     access:{ enabled:false, salt:'', hash:'', setAt:'', lastLogin:'', tempSalt:'', tempHash:'', tempIssued:'', pinLength:4 },
     ecName:'', ecPhone:'', ecRelation:'', bondRef:'', selfUpdatedAt:'', selfReview:false,
@@ -1595,6 +1596,9 @@ function detailHTML(e){
 
     <div class="sec-title"><h2 style="font-size:17px">Compliance findings</h2><p>${mine.length} open</p></div>
     ${mine.length?mine.map(f=>`<div class="panel" style="margin-bottom:8px"><div class="panel-b"><div class="split-line" style="margin-bottom:3px"><span class="ref">${esc(f.rule)}</span>${sevTag(f.sev)}<b style="font-size:12.5px">${esc(f.title)}</b></div><p class="tiny dim" style="margin:3px 0">${esc(f.detail)}</p><p class="tiny" style="margin:0;color:var(--green)"><b>Fix:</b> ${esc(f.fix)}</p><p class="ref" style="margin:5px 0 0">${esc(f.ref)}</p></div></div>`).join(''):'<div class="panel"><div class="empty tiny">No findings for this employee.</div></div>'}
+
+    <div class="sec-title"><h2 style="font-size:17px">Appointments, events &amp; tasks</h2><p>Shown to the employee in ER Time after sign-in</p></div>
+    <div class="panel">${scheduleBlock(e)}</div>
 
     <div class="sec-title"><h2 style="font-size:17px">Special benefits</h2><p>${benefitsOf(e).length} recorded</p></div>
     <div class="panel">${benefitsBlock(e)}</div>
@@ -2583,6 +2587,18 @@ document.addEventListener('click', ev => {
     case 'ps-print': printPayslip(id); break;
     case 'ps-print-all': printPayslipBatch(state.employees.filter(isActive)); break;
     case 'ertime-sync': syncErTime(); break;
+    case 'add-appt': apptModal(id); break;
+    case 'edit-appt': apptModal(id, el.dataset.aid); break;
+    case 'save-appt': saveAppt(id, el.dataset.aid); break;
+    case 'del-appt': { const e = state.employees.find(x=>x.id===id); if(e){ e.appts = (e.appts||[]).filter(a=>a.id!==el.dataset.aid); logAction('Appointment removed', e.name, el.dataset.aid); closeModal(); markDirty(); renderAll(); toast('Appointment removed'); } break; }
+    case 'add-event': eventModal(id); break;
+    case 'edit-event': eventModal(id, el.dataset.vid); break;
+    case 'save-event': saveEvent(id, el.dataset.vid); break;
+    case 'del-event': { const e = state.employees.find(x=>x.id===id); if(e){ e.events = (e.events||[]).filter(v=>v.id!==el.dataset.vid); logAction('Event removed', e.name, el.dataset.vid); closeModal(); markDirty(); renderAll(); toast('Event removed'); } break; }
+    case 'add-task': taskModal(id); break;
+    case 'edit-task': taskModal(id, el.dataset.tid); break;
+    case 'save-task': saveTask(id, el.dataset.tid); break;
+    case 'del-task': { const e = state.employees.find(x=>x.id===id); if(e){ e.tasks = (e.tasks||[]).filter(t=>t.id!==el.dataset.tid); logAction('Task removed', e.name, el.dataset.tid); closeModal(); markDirty(); renderAll(); toast('Task removed'); } break; }
     case 'ertime-push': pushRosterErTime(); break;
     case 'ps-email': { const e1 = state.employees.find(x=>x.id===id); if(e1) emailPayslip(e1); break; }
     case 'ps-email-all': emailPayslipAll(); break;
@@ -2931,6 +2947,102 @@ function benefitsBlock(e){
       <span style="flex:1"></span><button class="btn btn-sm" data-action="add-benefit" data-id="${e.id}">Add benefit</button>
     </div></div>`;
 }
+/* ---------- schedule: appointments, events, tasks (synced to ER Time) ---------- */
+function apptsOf(e){ return (e.appts || []); }
+function eventsOf(e){ return (e.events || []); }
+function tasksOf(e){ return (e.tasks || []); }
+function scheduleBlock(e){
+  const ap = apptsOf(e).slice().sort((a,b)=>String(a.date+(a.time||'')).localeCompare(String(b.date+(b.time||''))));
+  const ev = eventsOf(e).slice().sort((a,b)=>String(a.date+(a.time||'')).localeCompare(String(b.date+(b.time||''))));
+  const tk = tasksOf(e).slice().sort((a,b)=>String(a.due||'').localeCompare(String(b.due||'')));
+  const apRows = ap.map(a => `<tr><td class="mono tiny">${fmtDate(a.date)}${a.time?'<span class="sub">'+esc(a.time)+'</span>':''}</td><td><b style="font-size:12px">${esc(a.title)}</b>${a.place?'<span class="sub">'+esc(a.place)+'</span>':''}</td><td class="tiny">${esc(a.note||'—')}</td><td class="r"><button class="btn btn-sm btn-ghost" data-action="edit-appt" data-id="${e.id}" data-aid="${a.id}">Edit</button></td></tr>`).join('');
+  const evRows = ev.map(v => `<tr><td class="mono tiny">${fmtDate(v.date)}${v.time?'<span class="sub">'+esc(v.time)+'</span>':''}</td><td><b style="font-size:12px">${esc(v.title)}</b>${v.place?'<span class="sub">'+esc(v.place)+'</span>':''}</td><td class="tiny">${esc(v.note||'—')}</td><td class="r"><button class="btn btn-sm btn-ghost" data-action="edit-event" data-id="${e.id}" data-vid="${v.id}">Edit</button></td></tr>`).join('');
+  const tkRows = tk.map(t => `<tr><td><input type="checkbox" style="width:auto" ${t.done?'checked':''} onchange="toggleTask('${e.id}','${t.id}',this.checked)"></td><td><b style="font-size:12px${t.done?';text-decoration:line-through;color:var(--muted)':''}">${esc(t.title)}</b>${t.note?'<span class="sub">'+esc(t.note)+'</span>':''}</td><td class="mono tiny">${t.due?fmtDate(t.due):'—'}</td><td class="r"><button class="btn btn-sm btn-ghost" data-action="edit-task" data-id="${e.id}" data-tid="${t.id}">Edit</button></td></tr>`).join('');
+  return `<div class="panel-b flush">
+    <table class="reg"><thead><tr><th>Date</th><th>Appointment</th><th>Notes</th><th></th></tr></thead><tbody>${apRows || '<tr><td colspan="4" class="tiny dim">No appointments.</td></tr>'}</tbody></table>
+    <div class="panel-b" style="border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);display:flex;align-items:center;gap:8px"><span class="tiny dim">Appointments</span><span style="flex:1"></span><button class="btn btn-sm" data-action="add-appt" data-id="${e.id}">Add appointment</button></div>
+    <table class="reg"><thead><tr><th>Date</th><th>Event</th><th>Notes</th><th></th></tr></thead><tbody>${evRows || '<tr><td colspan="4" class="tiny dim">No events.</td></tr>'}</tbody></table>
+    <div class="panel-b" style="border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);display:flex;align-items:center;gap:8px"><span class="tiny dim">Events</span><span style="flex:1"></span><button class="btn btn-sm" data-action="add-event" data-id="${e.id}">Add event</button></div>
+    <table class="reg"><thead><tr><th></th><th>Task</th><th>Due</th><th></th></tr></thead><tbody>${tkRows || '<tr><td colspan="4" class="tiny dim">No tasks.</td></tr>'}</tbody></table>
+    <div class="panel-b" style="border-top:1px solid var(--line-soft);display:flex;align-items:center;gap:8px"><span class="tiny dim">Tasks assigned to this employee</span><span style="flex:1"></span><button class="btn btn-sm" data-action="add-task" data-id="${e.id}">Add task</button></div>
+  </div>`;
+}
+function toggleTask(empId, tid, checked){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const t = (e.tasks || []).find(x => x.id === tid); if(!t) return;
+  t.done = !!checked;
+  logAction(t.done ? 'Task completed' : 'Task reopened', e.name, t.title);
+  markDirty(); renderAll();
+}
+function apptModal(empId, aid){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const a = aid ? apptsOf(e).find(x => x.id === aid) : null;
+  const v = a || { title:'', date: todayYMD(), time:'', place:'', note:'' };
+  openModal(a ? 'Edit appointment' : 'Add appointment', `
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field col-2"><label>Title</label><input id="apTitle" value="${esc(v.title)}" placeholder="e.g. Probation review"></div>
+      <div class="field"><label>Date</label><input id="apDate" type="date" value="${esc(v.date)}"></div>
+      <div class="field"><label>Time</label><input id="apTime" type="time" value="${esc(v.time)}"></div>
+      <div class="field col-2"><label>Place / link</label><input id="apPlace" value="${esc(v.place||'')}" placeholder="Room, address or Meet link"></div>
+      <div class="field col-2"><label>Notes</label><input id="apNote" value="${esc(v.note||'')}"></div>
+    </div>`,
+    '<button class="btn" data-action="close-modal">Cancel</button>' + (a ? '<button class="btn btn-danger" data-action="del-appt" data-id="'+empId+'" data-aid="'+aid+'">Delete</button>' : '') + '<button class="btn btn-primary" data-action="save-appt" data-id="'+empId+'" data-aid="'+(aid||'')+'">Save</button>');
+}
+function saveAppt(empId, aid){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const rec = { id: aid || uid(), title: ($('#apTitle').value||'').trim(), date: $('#apDate').value, time: $('#apTime').value||'', place: ($('#apPlace').value||'').trim(), note: ($('#apNote').value||'').trim() };
+  if(!rec.title || !rec.date){ toast('Title and date are required'); return; }
+  e.appts = e.appts || [];
+  if(aid){ const i = e.appts.findIndex(x => x.id === aid); if(i>=0) e.appts[i] = rec; logAction('Appointment updated', e.name, rec.title + ' · ' + rec.date); }
+  else { e.appts.push(rec); logAction('Appointment added', e.name, rec.title + ' · ' + rec.date); }
+  closeModal(); markDirty(); renderAll(); toast('Appointment saved');
+}
+function eventModal(empId, vid){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const v0 = vid ? eventsOf(e).find(x => x.id === vid) : null;
+  const v = v0 || { title:'', date: todayYMD(), time:'', place:'', note:'' };
+  openModal(v0 ? 'Edit event' : 'Add event', `
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field col-2"><label>Title</label><input id="evTitle" value="${esc(v.title)}" placeholder="e.g. Company townhall"></div>
+      <div class="field"><label>Date</label><input id="evDate" type="date" value="${esc(v.date)}"></div>
+      <div class="field"><label>Time</label><input id="evTime" type="time" value="${esc(v.time)}"></div>
+      <div class="field col-2"><label>Place / link</label><input id="evPlace" value="${esc(v.place||'')}"></div>
+      <div class="field col-2"><label>Notes</label><input id="evNote" value="${esc(v.note||'')}"></div>
+    </div>`,
+    '<button class="btn" data-action="close-modal">Cancel</button>' + (v0 ? '<button class="btn btn-danger" data-action="del-event" data-id="'+empId+'" data-vid="'+vid+'">Delete</button>' : '') + '<button class="btn btn-primary" data-action="save-event" data-id="'+empId+'" data-vid="'+(vid||'')+'">Save</button>');
+}
+function saveEvent(empId, vid){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const rec = { id: vid || uid(), title: ($('#evTitle').value||'').trim(), date: $('#evDate').value, time: $('#evTime').value||'', place: ($('#evPlace').value||'').trim(), note: ($('#evNote').value||'').trim() };
+  if(!rec.title || !rec.date){ toast('Title and date are required'); return; }
+  e.events = e.events || [];
+  if(vid){ const i = e.events.findIndex(x => x.id === vid); if(i>=0) e.events[i] = rec; logAction('Event updated', e.name, rec.title + ' · ' + rec.date); }
+  else { e.events.push(rec); logAction('Event added', e.name, rec.title + ' · ' + rec.date); }
+  closeModal(); markDirty(); renderAll(); toast('Event saved');
+}
+function taskModal(empId, tid){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const t0 = tid ? tasksOf(e).find(x => x.id === tid) : null;
+  const v = t0 || { title:'', due: todayYMD(), note:'', done:false };
+  openModal(t0 ? 'Edit task' : 'Add task', `
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field col-2"><label>Task</label><input id="tkTitle" value="${esc(v.title)}" placeholder="e.g. Submit signed offer letter"></div>
+      <div class="field"><label>Due date</label><input id="tkDue" type="date" value="${esc(v.due||'')}"></div>
+      <div class="field col-2"><label>Notes</label><input id="tkNote" value="${esc(v.note||'')}"></div>
+    </div>`,
+    '<button class="btn" data-action="close-modal">Cancel</button>' + (t0 ? '<button class="btn btn-danger" data-action="del-task" data-id="'+empId+'" data-tid="'+tid+'">Delete</button>' : '') + '<button class="btn btn-primary" data-action="save-task" data-id="'+empId+'" data-tid="'+(tid||'')+'">Save</button>');
+}
+function saveTask(empId, tid){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const existing = tid ? tasksOf(e).find(x => x.id === tid) : null;
+  const rec = { id: tid || uid(), title: ($('#tkTitle').value||'').trim(), due: $('#tkDue').value||'', note: ($('#tkNote').value||'').trim(), done: existing ? !!existing.done : false };
+  if(!rec.title){ toast('Describe the task'); return; }
+  e.tasks = e.tasks || [];
+  if(tid){ const i = e.tasks.findIndex(x => x.id === tid); if(i>=0) e.tasks[i] = rec; logAction('Task updated', e.name, rec.title); }
+  else { e.tasks.push(rec); logAction('Task added', e.name, rec.title); }
+  closeModal(); markDirty(); renderAll(); toast('Task saved');
+}
+
 function disciplineBlock(e){
   const list = disciplineOf(e).slice().sort((a,b) => String(b.date).localeCompare(String(a.date)));
   const rows = list.map(d => `<tr>
@@ -6483,7 +6595,8 @@ async function pushRosterErTime(){
     if(s && s.parent){ const p = orgSeat(s.parent); const h = p ? orgHolder(p.id) : null; if(h && h.e && h.e.email) ap = h.e.email; }
     return { edm_id: e.id, name: e.name, email: (e.email || '').trim(), position: e.position || '', dept: e.dept || '',
              seat: s ? s.id : '', annual_entitlement: num(e.annualLeave), sick_entitlement: num(e.sickLeave),
-             approver_email: ap, status: e.status || 'active' };
+             approver_email: ap, status: e.status || 'active',
+             appointments: apptsOf(e), events: eventsOf(e), tasks: tasksOf(e) };
   });
   try {
     const r = await fetch(ERTIME_URL + '/api/roster', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-EDM-Token': t }, body: JSON.stringify({ employees: rows }) });
