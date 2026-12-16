@@ -505,6 +505,13 @@ table.cl-lines-tbl{margin-top:10px;font-size:11.5px} table.cl-lines-tbl td{paddi
 .cl-ok{text-align:center;border:1px dashed var(--green);background:var(--green-soft);border-radius:3px;padding:14px}
 .cl-ok b{display:block;font-size:16px;letter-spacing:.02em;color:var(--green)}
 .cl-ok span{font-size:11.5px;color:var(--ink-2)}
+
+/* HR library · legal document preview */
+.legal-doc{font-family:Georgia,'Times New Roman',serif;color:#111;font-size:13px;line-height:1.6}
+.legal-doc h1{font-size:15px;text-align:center;text-transform:uppercase;letter-spacing:.05em;margin:0 0 12px}
+.legal-doc p{margin:0 0 8px}
+.legal-doc ol{margin:0 0 8px 18px;padding:0}
+.legal-doc li{margin-bottom:5px}
 </style>
 </head>
 <body class="locked">
@@ -555,6 +562,7 @@ table.cl-lines-tbl{margin-top:10px;font-size:11.5px} table.cl-lines-tbl td{paddi
       <button data-view="organisation"><svg viewBox="0 0 24 24"><rect x="9.4" y="3" width="5.2" height="4.2" rx="1"/><rect x="2.6" y="16.4" width="5.2" height="4.2" rx="1"/><rect x="9.4" y="16.4" width="5.2" height="4.2" rx="1"/><rect x="16.2" y="16.4" width="5.2" height="4.2" rx="1"/><path d="M12 7.2v4.4M5.2 16.4v-2.4h13.6v2.4"/></svg><span>Organisation</span></button>
       <button data-view="employees"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M17 5.2a3 3 0 0 1 0 5.6M18.5 14.4c1.9.7 3 2.4 3 4.6"/></svg><span>Employees</span></button>
       <button data-view="handbook"><svg viewBox="0 0 24 24"><path d="M4 4.5h7.5a2 2 0 0 1 2 2v13a1.6 1.6 0 0 0-1.6-1.6H4z"/><path d="M20 4.5h-4.5a2 2 0 0 0-2 2v13a1.6 1.6 0 0 1 1.6-1.6H20z"/></svg><span>Handbook</span><span class="count hide" id="navHbCount">0</span></button>
+      <button data-view="library"><svg viewBox="0 0 24 24"><path d="M4 4.5h6.4l1.8 1.8H20v13.2H4z"/><path d="M8 11h8M8 14.4h5"/></svg><span>Library</span></button>
       <button data-view="claims"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Claims</span></button>
       <button data-view="payroll"><svg viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="1.5"/><path d="M2.5 10h19M6 15h4"/></svg><span>Statutory</span></button><button data-view="payslips"><svg viewBox="0 0 24 24"><path d="M6 3.5h9.5L20 8v12.5H6zM15 3.5V8h5"/><path d="M9 12h8M9 15.5h8M9 8.5h3"/></svg><span>Payslips</span></button>
 
@@ -612,6 +620,7 @@ table.cl-lines-tbl{margin-top:10px;font-size:11.5px} table.cl-lines-tbl td{paddi
       <section class="view" id="view-self-claims"></section>
       <section class="view" id="view-registers"></section>
       <section class="view" id="view-activity"></section>
+      <section class="view" id="view-library"></section>
       <section class="view" id="view-settings"></section>
       <section class="view" id="view-self-profile"></section>
       <section class="view" id="view-self-handbook"></section>
@@ -762,6 +771,7 @@ function blankEmp(){
     weeklyHours:45, annualLeave:0, sickLeave:0, noticeWeeks:0,
     pdpConsent:'', pdpScope:'employment',
     docs:{ contract:false, id:false, handbook:false, medical:false },
+    legalDocs:{},
     hbAcks:[], benefits:[], discipline:[],
     access:{ enabled:false, salt:'', hash:'', setAt:'', lastLogin:'', tempSalt:'', tempHash:'', tempIssued:'', pinLength:4 },
     ecName:'', ecPhone:'', ecRelation:'', bondRef:'', selfUpdatedAt:'', selfReview:false,
@@ -996,6 +1006,7 @@ const TITLES = {
   organisation:['Organisation <em>structure</em>','12 graded seats · 2 divisions · role charter','Organisation'],
   employees:['Employee <em>register</em>','Records · statutory identifiers','Employees'],
   handbook:['Handbook <em>acknowledgment</em>','Version control · read & sign-off record','Handbook'],
+  library:['HR <em>library</em>','Legal document templates · signed copies · proof on file','Library'],
   payroll:['Statutory <em>contributions</em>','Effective-dated calculation · per month','Statutory'],
   claims:['Expense <em>claims</em>','Monthly cycle · HR review · approval','Claims'],
   'self-claims':['My <em>claims</em>','Expense reimbursement · submit by the 25th','My claims'],
@@ -1605,6 +1616,7 @@ function detailHTML(e){
 
     <div class="sec-title"><h2 style="font-size:17px">Documents on file</h2></div>
     <div class="pill-row">${docs}</div>
+    ${legalBlock(e)}
     ${e.notes?'<div class="sec-title"><h2 style="font-size:17px">Notes</h2></div><p class="tiny" style="white-space:pre-wrap">'+esc(e.notes)+'</p>':''}
   </div>
   <div class="drawer-f"><button class="btn btn-danger" data-action="delete-emp" data-id="${e.id}">Delete</button><span style="flex:1"></span><button class="btn" data-action="close-drawer">Close</button><button class="btn btn-primary" data-action="edit-emp" data-id="${e.id}">Edit record</button></div>`;
@@ -1652,6 +1664,7 @@ function editorHTML(e){
   </div>
   <div class="drawer-f"><button type="button" class="btn" data-action="close-drawer">Cancel</button><button type="submit" class="btn btn-primary">${e.id?'Save changes':'Add employee'}</button></div>
   </form>  ${docsBlock(e)}
+  ${legalBlock(e)}
   ${bankBlock(e)}
   ${privacyNote()}
 `;
@@ -2360,7 +2373,7 @@ function renderAllBase(){
   $('#viewTitle').innerHTML = t[0]; $('#viewEyebrow').textContent = t[1];
   document.title = t[2] + ' · Employee register';
   if(v==='payslips'){ try{ renderPayslips(); }catch(e){ console.error(e); } applyRoleChrome(); if(typeof paintEdm==='function') paintEdm(); updateChrome(); return; }
-  if(ROLE === 'self'){ if(v === 'self-claims'){ renderMyClaims(); } else { renderSelfPage(v); if(v === 'self-profile') appendSelfConsent(); } } else { ({ dashboard:renderDashboard, employees:renderEmployees, handbook:renderHandbook, payroll:renderPayroll, compliance:renderCompliance, organisation:renderOrg, claims:renderClaims, registers:function(){ renderRegisters(); if(typeof hrInboxMount === 'function') hrInboxMount(); if(typeof aqInboxMount === 'function') aqInboxMount(); if(typeof selfStatusMount === 'function') selfStatusMount(); },
+  if(ROLE === 'self'){ if(v === 'self-claims'){ renderMyClaims(); } else { renderSelfPage(v); if(v === 'self-profile') appendSelfConsent(); } } else { ({ dashboard:renderDashboard, employees:renderEmployees, handbook:renderHandbook, library:renderLibrary, payroll:renderPayroll, compliance:renderCompliance, organisation:renderOrg, claims:renderClaims, registers:function(){ renderRegisters(); if(typeof hrInboxMount === 'function') hrInboxMount(); if(typeof aqInboxMount === 'function') aqInboxMount(); if(typeof selfStatusMount === 'function') selfStatusMount(); },
  activity:renderActivity, settings:function(){ renderSettings(); if(typeof settingsAdminMount === 'function') settingsAdminMount(); }, 'self-claims':renderMyClaims })[v](); }
   applyRoleChrome();
   if(typeof selfSyncBar === 'function') selfSyncBar();
@@ -2593,6 +2606,12 @@ document.addEventListener('click', ev => {
     case 'doc-view': viewDoc(id, el.dataset.kind); break;
     case 'doc-download': downloadDoc(id, el.dataset.kind); break;
     case 'doc-delete': deleteDoc(id, el.dataset.kind); break;
+    case 'lib-tpl': legalTemplateModal(el.dataset.kind); break;
+    case 'lib-print': legalPrint(el.dataset.kind, id); break;
+    case 'lib-upload': legalUploadModal(id, el.dataset.kind); break;
+    case 'lib-view': viewLegalDoc(id, el.dataset.kind); break;
+    case 'lib-download': downloadLegalDoc(id, el.dataset.kind); break;
+    case 'lib-delete': deleteLegalDoc(id, el.dataset.kind); break;
     case 'consent': consentModal(id); break;
     case 'consent-sign': signConsent(id); break;
     case 'reveal': toggleReveal(el.dataset.key, el.dataset.label, el.dataset.name); break;
@@ -2956,7 +2975,7 @@ RULE_DEFS.push(
    SELF-SERVICE VIEWS — one employee, own record only
    ===================================================================== */
 const SELF_VIEWS = ['self-profile','self-handbook','self-claims','self-benefits','self-discipline','self-pay'];
-const HR_VIEWS = ['dashboard','organisation','employees','claims','handbook','payroll','payslips','compliance','registers','activity','settings'];
+const HR_VIEWS = ['dashboard','organisation','employees','claims','handbook','library','payroll','payslips','compliance','registers','activity','settings'];
 
 function applyRoleChrome(){
   const self = ROLE === 'self';
@@ -3054,6 +3073,9 @@ function selfProfile(){
       <div class="panel" style="margin-top:14px"><div class="panel-h"><h2>My access</h2></div><div class="panel-b">
         <p class="tiny dim" style="margin-top:0">Your PIN unlocks your own record only. Nobody else's.</p>
         <div class="split-line"><button class="btn btn-sm" data-action="change-my-pin">Change my PIN</button><span class="tiny dim">Sign out from the banner above.</span></div>
+      </div></div>
+      <div class="panel" style="margin-top:14px"><div class="panel-h"><h2>My signed documents</h2><span class="ref">${Object.keys(LEGAL_KINDS).filter(k => e.legalDocs && e.legalDocs[k]).length} on file</span></div><div class="panel-b">
+        ${Object.entries(LEGAL_KINDS).filter(([k]) => e.legalDocs && e.legalDocs[k]).map(([k,v]) => `<div class="doc-row"><div class="doc-ico on">✓</div><div style="flex:1;min-width:0"><b>${esc(v.label)}</b><span class="tiny dim">${esc((e.legalDocs[k].fileName)||'')} · ${fmtDate(e.legalDocs[k].at)}</span></div><button class="btn btn-sm" data-action="lib-view" data-id="${e.id}" data-kind="${k}">View</button></div>`).join('') || '<p class="tiny dim" style="margin:0">No signed copy on file yet. HR will file the signed copy in your record.</p>'}
       </div></div>
     </div>
   </div>`;
@@ -4815,6 +4837,7 @@ function bootAuth(){
   bindAlogFilters();
   bindOrg();
   bindDocInputs();
+  bindLegalInputs();
   bindDupWatch();
   bindClaims();
   if(v4Exists() || vaultExists()) showLock('unlock'); else showLock('setup');
@@ -5691,15 +5714,17 @@ async function docLoad(empId, kind){
 }
 async function docReseal(empId, rk){
   if(!rk) return 0;
-  const e = state.employees.find(x => x.id === empId); if(!e || !e.docs) return 0;
+  const e = state.employees.find(x => x.id === empId); if(!e) return 0;
   let n = 0;
-  for(const kind of Object.keys(DOC_KINDS)){
-    if(!e.docs[kind]) continue;
-    const payload = await docLoad(empId, kind);
+  const kinds = [];
+  Object.keys(DOC_KINDS).forEach(k => { if(e.docs && e.docs[k]) kinds.push([k, k]); });
+  Object.keys(LEGAL_KINDS).forEach(k => { if(e.legalDocs && e.legalDocs[k]) kinds.push(['legal_' + k, k]); });
+  for(const [storeKind, kind] of kinds){
+    const payload = await docLoad(empId, storeKind);
     if(!payload) continue;
     const sealed = await sealWith(rk, payload);
-    await docIdbPut(docKey(empId, kind), { iv:sealed.iv, ct:sealed.ct, wrap:'rk', at:payload.meta.at, bytes:payload.meta.bytes });
-    await edmDocWrite(empId, kind, sealed, 'rk');
+    await docIdbPut(docKey(empId, storeKind), { iv:sealed.iv, ct:sealed.ct, wrap:'rk', at:payload.meta.at, bytes:payload.meta.bytes });
+    await edmDocWrite(empId, storeKind, sealed, 'rk');
     n++;
   }
   return n;
@@ -5867,6 +5892,349 @@ async function deleteDoc(empId, kind){
   toast('Document removed from the record');
 }
 function docCount(e){ return Object.keys(DOC_KINDS).filter(k => e.docs && e.docs[k]).length; }
+
+/* ================================================================
+   HR LIBRARY · LEGAL TEMPLATES & SIGNED COPIES (proof on file)
+   Templates are reference forms in Malaysian English. A signed or
+   scanned copy is filed against the employee's record, encrypted
+   at rest in the same document store as the identity documents,
+   and mirrored to the EDM folder as <name>-legal_<kind>.edm.
+   ================================================================ */
+const LEGAL_KINDS = {
+  offer:        { label:'Letter of Offer / Employment Contract', short:'Offer letter', cat:'Pre-employment', ref:'Employment Act 1955 s.10' },
+  contract:     { label:'Written Particulars of Employment', short:'Particulars (s.10)', cat:'Pre-employment', ref:'Employment Act 1955 s.10' },
+  nda:          { label:'Non-Disclosure Agreement', short:'NDA', cat:'Pre-employment', ref:'Confidentiality' },
+  pdpa:         { label:'PDPA 2010 Notice and Consent', short:'PDPA consent', cat:'Pre-employment', ref:'PDPA 2010 s.6, s.9' },
+  handbook:     { label:'Employee Handbook Acknowledgement', short:'Handbook acknowledgement', cat:'Employment', ref:'Employee Handbook' },
+  confirmation: { label:'Confirmation of Employment', short:'Confirmation letter', cat:'Employment', ref:'Employment Act 1955 s.12' },
+  warning:      { label:'Show Cause / Warning Letter', short:'Warning letter', cat:'Employment', ref:'Employment Act 1955 s.14' },
+  bond:         { label:'Training Bond Agreement', short:'Training bond', cat:'Employment', ref:'Contract of service' },
+  exit:         { label:'Resignation Acceptance / Exit Clearance', short:'Exit clearance', cat:'Exit', ref:'Employment Act 1955 s.12, s.22' }
+};
+
+const LEGAL_TEMPLATES = [
+  { kind:'offer', title:'Letter of Offer of Employment', ref:'Employment Act 1955 s.10', desc:'Offer of employment with the written particulars required by s.10 — position, wages, hours, leave and notice.',
+    body:`<h1>Letter of Offer of Employment</h1>
+<p>Date: {{today}}</p>
+<p>To: <b>{{name}}</b><br>IC / Passport No.: {{ic}}<br>Address: {{address}}</p>
+<p>Dear {{name}},</p>
+<p>On behalf of <b>{{company}}</b> (Company No. {{reg}}) (&ldquo;the Company&rdquo;), we are pleased to offer you employment on the following terms:</p>
+<ol>
+<li><b>Position:</b> {{position}} (Department: {{dept}}). The job scope is described in the role charter and the Employee Handbook.</li>
+<li><b>Commencement date:</b> {{join}}.</li>
+<li><b>Remuneration:</b> basic salary of {{salary}} per month, payable on or before the 25th day of each month, plus allowances as may be approved from time to time.</li>
+<li><b>Hours of work:</b> 45 hours per week in accordance with s.40A of the Employment Act 1955.</li>
+<li><b>Probation:</b> three (3) months. Employment may be confirmed in writing upon satisfactory performance.</li>
+<li><b>Leave and rest days:</b> annual leave, sick leave and public holidays as provided under the Employment Act 1955 and the Employee Handbook.</li>
+<li><b>Statutory contributions:</b> EPF, SOCSO, EIS and PCB / MTD will be deducted and remitted in accordance with Malaysian law.</li>
+<li><b>Termination:</b> as provided under s.12 of the Employment Act 1955 and the Employee Handbook.</li>
+<li><b>Confidentiality:</b> you must not disclose the Company&rsquo;s confidential information at any time during or after employment.</li>
+<li><b>Employee Handbook:</b> this offer is subject to the terms of the Employee Handbook, which you must read and acknowledge.</li>
+</ol>
+<p>Please sign and return one copy of this letter to signify your acceptance of the above terms.</p>
+<p>Yours faithfully,<br><br>____________________________________<br><b>{{company}}</b></p>
+<p>Accepted by:<br><br>____________________________________<br>{{name}} &middot; IC {{ic}} &middot; Date ____________</p>` },
+
+  { kind:'contract', title:'Written Particulars of Employment (s.10)', ref:'Employment Act 1955 s.10', desc:'Statement of the written particulars the employer must give an employee under s.10 of the Employment Act 1955.',
+    body:`<h1>Statement of Written Particulars of Employment</h1>
+<p><b>Employer:</b> {{company}} ({{reg}})<br><b>Employee:</b> {{name}} &middot; IC {{ic}} &middot; {{address}}</p>
+<p>Issued under s.10 of the Employment Act 1955.</p>
+<ol>
+<li><b>Job title:</b> {{position}} (Department: {{dept}}).</li>
+<li><b>Date of commencement of employment:</b> {{join}}.</li>
+<li><b>Rate of wages:</b> {{salary}} per month.</li>
+<li><b>Other benefits:</b> as stated in the Letter of Offer and the Employee Handbook.</li>
+<li><b>Hours of work:</b> 45 hours per week.</li>
+<li><b>Rest days:</b> one (1) rest day per week in accordance with s.11 of the Employment Act 1955.</li>
+<li><b>Paid leave:</b> annual leave, sick leave and public holidays as provided under the Employment Act 1955.</li>
+<li><b>Termination:</b> notice period as provided under s.12 of the Employment Act 1955 and the Employee Handbook.</li>
+<li><b>Place of work:</b> as directed by the Company from time to time.</li>
+</ol>
+<p>Acknowledged by employee: ______________________ &nbsp; Date: {{today}}</p>` },
+
+  { kind:'nda', title:'Non-Disclosure Agreement', ref:'Confidentiality', desc:'Protects commercial, technical and client information accessed by the employee.',
+    body:`<h1>Non-Disclosure Agreement</h1>
+<p>This Agreement is made between <b>{{company}}</b> ({{reg}}) (&ldquo;the Company&rdquo;) and <b>{{name}}</b>, IC {{ic}} (&ldquo;the Employee&rdquo;).</p>
+<ol>
+<li>The Employee may have access to Confidential Information of the Company, including business plans, customer and supplier data, pricing, technical drawings, proposals, project documents and financial records.</li>
+<li>The Employee shall keep all Confidential Information strictly confidential and shall use it only for the purposes of employment with the Company.</li>
+<li>The Employee shall not copy, disclose or publish Confidential Information to any third party without the Company&rsquo;s prior written consent.</li>
+<li>The Employee shall return all documents and materials containing Confidential Information upon termination of employment.</li>
+<li>This Agreement remains in force during and after employment.</li>
+<li>This Agreement is governed by the laws of Malaysia.</li>
+</ol>
+<p>Signed for the Company: ______________________<br>Signed by Employee: ______________________<br>{{name}} &middot; Date: {{today}}</p>` },
+
+  { kind:'pdpa', title:'Notice and Consent — PDPA 2010', ref:'PDPA 2010 s.6, s.9', desc:'Personal data notice and consent form for employment administration.',
+    body:`<h1>Notice and Consent &mdash; Personal Data Protection Act 2010</h1>
+<p>To: {{name}} &middot; IC {{ic}}</p>
+<p><b>{{company}}</b> collects and processes your personal data for employment, payroll, statutory contributions, tax reporting, insurance and other employment-related purposes.</p>
+<p>The personal data collected includes your identity document, address, contact number, bank details, statutory numbers, medical and leave records, and employment history.</p>
+<p>You have the right to request access to and correction of your personal data under the Personal Data Protection Act 2010.</p>
+<p>I, {{name}}, have read and understood this notice and consent to the collection, use and disclosure of my personal data for the purposes stated above.</p>
+<p>Signature: ______________________ &nbsp; Date: {{today}}</p>` },
+
+  { kind:'handbook', title:'Employee Handbook Acknowledgement', ref:'Employee Handbook', desc:'Confirms the employee has read and understood the Employee Handbook and agrees to comply with it.',
+    body:`<h1>Employee Handbook Acknowledgement</h1>
+<p>I, <b>{{name}}</b>, IC {{ic}}, employed as {{position}} with <b>{{company}}</b>, acknowledge that I have read and understood the Employee Handbook and agree to comply with its terms and conditions.</p>
+<p>I understand that the Handbook may be amended by the Company from time to time and that any revised version will be acknowledged accordingly.</p>
+<p>Employee signature: ______________________<br>Name: {{name}}<br>Date: {{today}}</p>
+<p>Witnessed by: ______________________<br>{{hr}}</p>` },
+
+  { kind:'confirmation', title:'Confirmation of Employment', ref:'Employment Act 1955 s.12', desc:'Letter confirming the employee after probation, with the effective date of confirmation.',
+    body:`<h1>Letter of Confirmation of Employment</h1>
+<p>Date: {{today}}</p>
+<p>Dear {{name}},</p>
+<p>Further to your appointment as {{position}} with <b>{{company}}</b> with effect from {{join}}, we are pleased to confirm your appointment as a confirmed employee with effect from ________________.</p>
+<p>All other terms and conditions of your employment remain unchanged.</p>
+<p>Yours faithfully,<br><br>____________________________________<br><b>{{company}}</b></p>` },
+
+  { kind:'warning', title:'Show Cause / Warning Letter', ref:'Employment Act 1955 s.14', desc:'Letter of show cause or warning for misconduct, requiring a written explanation within seven working days.',
+    body:`<h1>Letter of Show Cause / Warning</h1>
+<p>Date: {{today}}</p>
+<p>To: {{name}} ({{position}})</p>
+<p>It has come to the Company&rsquo;s attention that on or around ________________ the following conduct occurred: ________________________________________________.</p>
+<p>The above may amount to misconduct under the Employee Handbook and the Employment Act 1955.</p>
+<p>You are required to show cause in writing, addressed to the Management and delivered within seven (7) working days from the date of this letter, why disciplinary action should not be taken against you.</p>
+<p>You may be accompanied by another employee of the Company during any inquiry.</p>
+<p>Yours faithfully,<br><br>____________________________________<br><b>{{company}}</b></p>
+<p>Received by: ______________________ &nbsp; Date: ____________</p>` },
+
+  { kind:'bond', title:'Training Bond Agreement', ref:'Contract of service', desc:'Bond for sponsored training, with a service period and pro-rated repayment if the employee leaves early.',
+    body:`<h1>Training Bond Agreement</h1>
+<p>This Agreement is made between <b>{{company}}</b> ({{reg}}) and <b>{{name}}</b>, IC {{ic}}.</p>
+<ol>
+<li>The Company agrees to sponsor the Employee for the following training: __________________________________________________.</li>
+<li>The total cost of the training, including fees, travel and allowances, is RM ____________.</li>
+<li>In consideration of the sponsorship, the Employee agrees to remain in the employment of the Company for a period of ____ months from the date of completion of the training.</li>
+<li>If the Employee resigns or is dismissed for misconduct before the end of the bond period, the Employee shall reimburse the Company the pro-rated cost of the training.</li>
+<li>This Agreement is governed by the laws of Malaysia.</li>
+</ol>
+<p>Signed for the Company: ______________________<br>Signed by Employee: ______________________ &nbsp; Date: {{today}}</p>` },
+
+  { kind:'exit', title:'Resignation Acceptance & Exit Clearance', ref:'Employment Act 1955 s.12, s.22', desc:'Accepts the resignation, states the last working day and lists the exit clearance items.',
+    body:`<h1>Acceptance of Resignation and Exit Clearance</h1>
+<p>Date: {{today}}</p>
+<p>To: {{name}}</p>
+<p>We acknowledge receipt of your resignation as {{position}}. Your last day of employment shall be ________________.</p>
+<p>Before your final day, please complete the following clearance items and return all Company property:</p>
+<ol>
+<li>Employee Handbook, identity pass and access card</li>
+<li>Laptop, phone, keys and other Company devices</li>
+<li>Project documents and confidential files</li>
+<li>Outstanding expense claims and loans</li>
+</ol>
+<p>Your final settlement, including salary, leave and statutory deductions, will be paid in accordance with the Employment Act 1955 and Company policy after clearance is completed.</p>
+<p>Signed for the Company: ______________________<br>Employee: ______________________ &nbsp; Date: {{today}}</p>` }
+];
+
+function legalVals(e){
+  const c = state.company || {};
+  const emp = e || {};
+  return {
+    company: c.name || 'Eternity Renewable Sdn Bhd',
+    reg: c.reg || '____________',
+    name: emp.name || '____________________',
+    ic: emp.ic || '____________________',
+    position: emp.position || '____________',
+    dept: emp.dept || '____________',
+    join: emp.joinDate ? fmtDate(emp.joinDate) : '____________',
+    salary: emp.basic ? money(emp.basic) : 'RM ____________',
+    address: emp.address || '________________________________',
+    today: fmtDate(nowLocalISO()),
+    hr: c.hrAdmin || 'Human Resources'
+  };
+}
+function legalFill(html, e){
+  const v = legalVals(e);
+  return String(html).replace(/\{\{(\w+)\}\}/g, (m, k) => v[k] !== undefined ? esc(v[k]) : m);
+}
+function legalOnFile(e){
+  return Object.keys(LEGAL_KINDS).filter(k => e.legalDocs && e.legalDocs[k]).length;
+}
+function legalBlock(e){
+  const rows = Object.entries(LEGAL_KINDS).map(([k, v]) => {
+    const m = e.legalDocs && e.legalDocs[k];
+    return `<div class="doc-row">
+      <div class="doc-ico ${m ? 'on' : ''}">${m ? '✓' : '—'}</div>
+      <div style="flex:1;min-width:0">
+        <b>${esc(v.label)}</b>
+        <span class="tiny dim">${m ? `${esc(m.fileName || 'document')} · ${fmtDate(m.at)} · ${Math.round((m.bytes || 0) / 1024)} KB` : 'Not on file'}</span>
+      </div>
+      <div class="doc-acts">
+        ${m ? `<button class="btn btn-sm" data-action="lib-view" data-id="${e.id}" data-kind="${k}">View</button>` : ''}
+        <button class="btn btn-sm ${m ? '' : 'btn-primary'}" data-action="lib-upload" data-id="${e.id}" data-kind="${k}">${m ? 'Replace' : 'Upload'}</button>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="panel" style="margin-top:14px">
+    <div class="panel-h"><h2>HR legal documents</h2><span class="ref">${legalOnFile(e)} of ${Object.keys(LEGAL_KINDS).length} signed copies on file</span></div>
+    <div class="panel-b">
+      <div class="doc-list">${rows}</div>
+      <div class="note tiny" style="margin-top:10px">Signed copies and scans are encrypted in this record as proof. Templates are in the <b>Library</b>.</div>
+    </div>
+  </div>`;
+}
+
+function renderLibrary(){
+  const emps = state.employees.filter(isActive).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  if(!UI.libEmp || !emps.some(x => x.id === UI.libEmp)) UI.libEmp = emps.length ? emps[0].id : '';
+  const emp = emps.find(x => x.id === UI.libEmp) || null;
+  const onFile = state.employees.reduce((n, x) => n + legalOnFile(x), 0);
+  const need = state.employees.filter(isActive).filter(x => legalOnFile(x) < Object.keys(LEGAL_KINDS).length).length;
+  const tpl = LEGAL_TEMPLATES.map(t => `<div class="panel"><div class="panel-h"><h2 style="font-family:var(--serif);font-weight:400;font-size:17px">${esc(t.title)}</h2><span class="ref">${esc(t.ref)}</span></div><div class="panel-b">
+      <p class="tiny dim" style="margin-top:0">${esc(t.desc)}</p>
+      <div class="split-line"><button class="btn btn-sm" data-action="lib-tpl" data-kind="${t.kind}">Preview</button><button class="btn btn-sm btn-primary" data-action="lib-print" data-kind="${t.kind}">Print / PDF</button></div>
+    </div></div>`).join('');
+  const rows = emp ? Object.entries(LEGAL_KINDS).map(([k, v]) => {
+    const m = emp.legalDocs && emp.legalDocs[k];
+    return `<tr>
+      <td><b>${esc(v.label)}</b> <span class="tiny dim">${esc(v.ref)}</span></td>
+      <td>${m ? `<span class="tag tag-pass">On file</span> <span class="tiny dim">${esc(m.fileName || '')} · ${fmtDate(m.at)} · ${Math.round((m.bytes || 0) / 1024)} KB</span>` : '<span class="tag tag-neutral">Not on file</span>'}</td>
+      <td style="text-align:right;white-space:nowrap">
+        ${m ? `<button class="btn btn-sm" data-action="lib-view" data-id="${emp.id}" data-kind="${k}">View</button> <button class="btn btn-sm" data-action="lib-download" data-id="${emp.id}" data-kind="${k}">Download</button> ` : ''}
+        <button class="btn btn-sm ${m ? '' : 'btn-primary'}" data-action="lib-upload" data-id="${emp.id}" data-kind="${k}">${m ? 'Replace' : 'Upload'}</button>
+      </td></tr>`;
+  }).join('') : '<tr><td colspan="3" class="dim">No active employee on the register.</td></tr>';
+  $('#view-library').innerHTML = `
+  <div class="grid g4" style="margin-bottom:14px">
+    <div class="stat"><div class="k">Templates</div><div class="v">${LEGAL_TEMPLATES.length}</div><div class="f">HR legal forms · Malaysian English</div></div>
+    <div class="stat s-green"><div class="k">Signed copies</div><div class="v">${onFile}</div><div class="f">filed across ${state.employees.length} employee record(s)</div></div>
+    <div class="stat s-brass"><div class="k">Incomplete files</div><div class="v">${need}</div><div class="f">employee(s) with documents outstanding</div></div>
+    <div class="stat s-ink"><div class="k">Employees</div><div class="v">${emps.length}</div><div class="f">active · select below</div></div>
+  </div>
+  <div class="sec-title"><h2>HR legal document templates</h2><p>Preview fills in the selected employee&rsquo;s details — print on A4 for signature</p></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">${tpl}</div>
+  <div class="sec-title"><h2>Signed copies by employee</h2><p>Signed documents and scan copies kept encrypted in the individual employee account as proof</p></div>
+  <div class="panel"><div class="panel-b">
+    <div class="field" style="max-width:340px"><label>Employee</label>
+      <select id="libEmp">${emps.map(x => `<option value="${x.id}"${x.id === UI.libEmp ? ' selected' : ''}>${esc(x.name)}${x.position ? ' · ' + esc(x.position) : ''}</option>`).join('')}</select></div>
+  </div>
+  <div class="panel-b flush"><table class="reg"><thead><tr><th>Document</th><th>Status</th><th style="text-align:right">Action</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="panel-b"><p class="tiny dim" style="margin:0">Accepted: PDF, JPG or PNG up to 12 MB. Files are encrypted (AES-256-GCM) and written to the EDM folder when linked. Only HR and the employee can view them.</p></div>
+  </div>`;
+}
+
+function legalTemplateModal(kind){
+  const t = LEGAL_TEMPLATES.find(x => x.kind === kind); if(!t) return;
+  const emp = state.employees.find(x => x.id === UI.libEmp) || null;
+  openModal(t.title, `<div class="legal-doc">${legalFill(t.body, emp)}</div><div class="note tiny" style="margin-top:10px">${emp ? 'Filled for ' + esc(emp.name) + '. ' : 'Blank template. '}Pick the employee above before previewing to fill in their details.</div>`,
+    `<button class="btn" data-action="close-modal">Close</button><button class="btn btn-primary" data-action="lib-print" data-kind="${kind}">Print / Save as PDF</button>`, true);
+}
+
+function legalPrint(kind, empId){
+  const t = LEGAL_TEMPLATES.find(x => x.kind === kind); if(!t) return;
+  const emp = state.employees.find(x => x.id === (empId || UI.libEmp)) || null;
+  const body = legalFill(t.body, emp);
+  const w = window.open('', '_blank');
+  if(!w){ toast('Allow pop-ups to print the template'); return; }
+  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(t.title)}</title><style>
+  @page{size:A4;margin:22mm 20mm}
+  body{font-family:Georgia,'Times New Roman',serif;color:#111;font-size:12pt;line-height:1.55}
+  h1{font-size:15pt;text-align:center;text-transform:uppercase;letter-spacing:.05em;margin:0 0 10pt}
+  p{margin:0 0 7pt}
+  ol,ul{margin:0 0 7pt 16pt;padding:0}
+  li{margin-bottom:4pt}
+  .muted{color:#555;font-size:10pt}
+  .letterhead{display:flex;justify-content:space-between;border-bottom:1.2pt solid #0B2440;padding-bottom:5pt;margin-bottom:12pt}
+  .letterhead b{font-size:13pt}
+  </style></head><body>
+  <div class="letterhead"><div><b>${esc((state.company && state.company.name) || 'Eternity Renewable')}</b><div class="muted">${esc((state.company && state.company.reg) || '')}</div></div><div class="muted" style="text-align:right">${fmtDate(nowLocalISO())}</div></div>
+  ${body}
+  <script>window.onload=function(){window.print()}<\/script></body></html>`);
+  w.document.close();
+  logAction('Legal template printed', t.title, emp ? emp.name : 'blank template');
+}
+
+function legalUploadModal(empId, kind){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const k = LEGAL_KINDS[kind]; const meta = e.legalDocs && e.legalDocs[kind];
+  openModal('Signed copy — ' + k.label, `
+    <p class="tiny dim" style="margin-top:0">File the signed or scanned copy for <b>${esc(e.name)}</b>. The copy is encrypted against the employee&rsquo;s record and kept as proof.</p>
+    ${meta ? `<div class="note" style="margin-bottom:10px">On file — ${esc(meta.fileName || 'file')} · ${fmtDate(meta.at)} · ${Math.round((meta.bytes || 0) / 1024)} KB. Uploading again replaces it.</div>` : ''}
+    <div class="doc-pick"><label class="doc-btn"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v13H4z"/><path d="M12 8.5v6M9 11.5h6"/></svg><b>Choose file</b><span>PDF or image (JPG, PNG, HEIC) up to 12 MB</span>
+      <input type="file" accept="application/pdf,image/*" data-legalfile="${kind}" data-emp="${empId}" hidden></label></div>
+    <div id="legalProg" class="doc-prog hide"><span class="spin"></span> Encrypting and filing…</div>
+    <div class="note tiny" style="margin-top:10px">Visible only to HR and to the employee&rsquo;s own record under PDPA 2010.</div>`,
+    '<button class="btn" data-action="close-modal">Cancel</button>', true);
+}
+
+async function saveLegalFile(empId, kind, file){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  if(!file) return;
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+  const isImg = /^image\//.test(file.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '');
+  if(!isPdf && !isImg){ toast('That is not a PDF or an image'); return; }
+  if(file.size > 12 * 1024 * 1024){ toast('That file is over 12 MB — use a smaller scan'); return; }
+  const prog = $('#legalProg'); if(prog) prog.classList.remove('hide');
+  try {
+    const dataUrl = await new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result));
+      fr.onerror = () => rej(new Error('That file could not be read'));
+      fr.readAsDataURL(file);
+    });
+    const meta = { kind, fileName:(file.name || (isPdf ? 'document.pdf' : 'scan.jpg')), mime:(isPdf ? 'application/pdf' : (file.type || 'image/jpeg')), bytes:file.size, at:nowLocalISO(), by:(state.company.hrAdmin || 'HR'), source: ROLE === 'self' ? 'employee upload' : 'HR upload' };
+    const saved = await docSave(empId, 'legal_' + kind, { dataUrl, meta });
+    meta.edm = saved.edm; meta.edmPath = saved.path;
+    if(!e.legalDocs) e.legalDocs = {};
+    e.legalDocs[kind] = meta;
+    logAction('Legal document filed', e.name, LEGAL_KINDS[kind].label + ' · ' + Math.round(file.size / 1024) + ' KB' + (saved.edm ? ' · written to ' + saved.path : ' · stored locally (EDM folder not linked)'));
+    markDirty(); closeModal(); renderAll();
+    if(UI.drawerId === empId) openDrawer(empId, true);
+    toast(LEGAL_KINDS[kind].label + ' filed for ' + e.name);
+  } catch(err){ toast('Could not save the document: ' + (err.message || err)); }
+}
+
+async function viewLegalDoc(empId, kind){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const rec = await docLoad(empId, 'legal_' + kind);
+  if(!rec){ toast('No readable copy — upload it again'); return; }
+  const m = rec.meta || {};
+  const isImg = /^image\//.test(m.mime || '');
+  const body = isImg
+    ? `<div class="doc-view"><img src="${rec.dataUrl}" alt="Signed ${esc(LEGAL_KINDS[kind].label)}"></div>`
+    : `<div class="doc-view"><iframe src="${rec.dataUrl}" style="width:100%;height:70vh;border:0;background:#fff" title="Signed ${esc(LEGAL_KINDS[kind].label)}"></iframe></div>`;
+  openModal(LEGAL_KINDS[kind].label + ' — ' + e.name, body + `<div class="note tiny" style="margin-top:10px">Filed ${fmtDate(m.at)} · ${esc(m.fileName || '')} · ${Math.round((m.bytes || 0) / 1024)} KB · encrypted at rest</div>`,
+    `<button class="btn" data-action="close-modal">Close</button><button class="btn btn-primary" data-action="lib-download" data-id="${empId}" data-kind="${kind}">Download</button>`, true);
+}
+
+async function downloadLegalDoc(empId, kind){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const rec = await docLoad(empId, 'legal_' + kind);
+  if(!rec){ toast('No readable copy — upload it again'); return; }
+  const m = rec.meta || {};
+  const ext = /pdf/i.test(m.mime || m.fileName || '') ? '.pdf' : '.jpg';
+  const a = document.createElement('a');
+  a.href = rec.dataUrl;
+  a.download = 'Legal-' + (e.name || 'employee').replace(/[^A-Za-z0-9]+/g, '-') + '-' + kind + ext;
+  document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 400);
+  logAction('Legal document downloaded', e.name, LEGAL_KINDS[kind].label);
+  toast('Downloaded signed copy');
+}
+
+async function deleteLegalDoc(empId, kind){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  if(!confirm('Remove the signed copy of ' + LEGAL_KINDS[kind].label + ' for ' + e.name + '?')) return;
+  await docIdbDel(docKey(empId, 'legal_' + kind));
+  if(e.legalDocs) delete e.legalDocs[kind];
+  logAction('Legal document removed', e.name, LEGAL_KINDS[kind].label);
+  markDirty(); closeModal(); renderAll();
+  if(UI.drawerId === empId) openDrawer(empId, true);
+  toast('Signed copy removed');
+}
+
+function bindLegalInputs(){
+  document.addEventListener('change', ev => {
+    const el = ev.target;
+    if(!el || !el.dataset) return;
+    if(el.dataset.legalfile){
+      const emp = el.dataset.emp; const kind = el.dataset.legalfile;
+      if(emp && el.files && el.files[0]) saveLegalFile(emp, kind, el.files[0]);
+    }
+    if(el.id === 'libEmp'){ UI.libEmp = el.value; renderAll(); }
+  });
+}
 
 /* ---- consent letter (PDPA 2010) ---- */
 const CONSENT_VERSION = 'PDPA-CONSENT-1.0';
