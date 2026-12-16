@@ -1563,7 +1563,7 @@ function detailHTML(e){
       <dt>EIS / Tax</dt><dd class="mono">${esc(e.eisNo||'—')} / ${esc(e.taxNo||'—')}</dd>
       <dt>Bank</dt><dd>${esc(e.bank||'—')} <span class="mono tiny dim">${esc(e.bankAcct||'')}</span></dd>
       ${e.nationality==='FOREIGN'?`<dt>Pass</dt><dd>${esc(e.passType||'—')}<br><span class="tiny" style="color:${e.passExpiry&&daysBetween(todayYMD(),e.passExpiry)<0?'var(--red)':'var(--muted)'}">Expires ${fmtDate(e.passExpiry)}</span></dd>`:''}
-      <dt>Annual / sick leave</dt><dd>${num(e.annualLeave)} / ${num(e.sickLeave)} days <span class="dim tiny">(statutory ${statAnnual(e,todayYMD())} / ${statSick(e,todayYMD())})</span></dd>
+      <dt>Annual / sick leave</dt><dd>${num(e.annualLeave)} / ${num(e.sickLeave)} days <span class="dim tiny">(statutory ${statAnnual(e,todayYMD())} / ${statSick(e,todayYMD())})</span>${e.leaveYtd ? `<br><span class="tiny" style="color:var(--green)">Taken ${e.leaveYtd.year}: AL ${num(e.leaveYtd.annual)} d · MC ${num(e.leaveYtd.sick)} d · unpaid ${num(e.leaveYtd.unpaid)} d <span class="dim">(ER Time)</span></span>` : ''}</dd>
       <dt>PDPA consent</dt><dd>${e.pdpConsent?fmtDate(e.pdpConsent)+' <span class="dim tiny">· '+esc(e.pdpScope)+'</span>':'<span style="color:var(--red)">Not recorded</span>'}</dd>
     </dl></div></div>
 
@@ -1812,7 +1812,7 @@ function renderPayslips(){
   const month = UI.month;
   const list = state.employees.filter(isActive).sort((a,b) => String(a.name).localeCompare(String(b.name)));
   const monthOpts = ['<option value="'+esc(month)+'">'+monthLabel(month)+'</option>'].join('');
-  let html = '<div class="panel"><div class="panel-h"><h2>Payslips — ' + monthLabel(month) + '</h2><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="ref">EA 1955 s.24 · itemised wage statement</span><button class="btn btn-sm" data-action="export-epf">EPF (i-Akaun)</button><button class="btn btn-sm" data-action="export-socso">SOCSO/EIS (ASSIST)</button><button class="btn btn-sm" data-action="export-pcb">PCB (e-CP39)</button><button class="btn btn-sm" data-action="export-bank">Bank file</button><button class="btn btn-sm" data-action="ps-email-all" title="Opens one email draft per employee, addressed to company + private email">Email all payslips</button><button class="btn btn-sm" data-action="print-remit">Remittance summary</button><button class="btn btn-sm btn-primary" data-action="ps-print-all">Generate all payslips (' + list.length + ')</button></div></div><div class="panel-b">';
+  let html = '<div class="panel"><div class="panel-h"><h2>Payslips — ' + monthLabel(month) + '</h2><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="ref">EA 1955 s.24 · itemised wage statement</span><button class="btn btn-sm" data-action="export-epf">EPF (i-Akaun)</button><button class="btn btn-sm" data-action="export-socso">SOCSO/EIS (ASSIST)</button><button class="btn btn-sm" data-action="export-pcb">PCB (e-CP39)</button><button class="btn btn-sm" data-action="export-bank">Bank file</button><button class="btn btn-sm" data-action="ps-email-all" title="Opens one email draft per employee, addressed to company + private email">Email all payslips</button><button class="btn btn-sm" data-action="ertime-sync" title="Pull this month of days, OT and unpaid leave from ER Time">Sync ER Time</button><button class="btn btn-sm" data-action="print-remit">Remittance summary</button><button class="btn btn-sm btn-primary" data-action="ps-print-all">Generate all payslips (' + list.length + ')</button></div></div><div class="panel-b">';
   html += '<p class="tiny dim" style="margin-top:0">Record monthly attendance and expenses claims per employee, then generate the payslip. Every payslip itemises wages, overtime, allowances, statutory deductions (EPF · SOCSO · EIS · SKBBK · PCB) and reimbursements, as required by s.24 of the Employment Act 1955 (as amended 2022, three years of records). Claims are paid free of statutory deduction; unpaid leave is pro-rated at 1/26 per day.</p>';
   if(!list.length){ html += '<div class="empty"><b>No active employees</b>Add employee records first.<div><button class="btn btn-primary" data-action="add-employee">Add employee</button></div></div>'; }
   list.forEach(e => {
@@ -2582,6 +2582,8 @@ document.addEventListener('click', ev => {
     case 'ps-allow-save': saveAllow(id); break;
     case 'ps-print': printPayslip(id); break;
     case 'ps-print-all': printPayslipBatch(state.employees.filter(isActive)); break;
+    case 'ertime-sync': syncErTime(); break;
+    case 'ertime-push': pushRosterErTime(); break;
     case 'ps-email': { const e1 = state.employees.find(x=>x.id===id); if(e1) emailPayslip(e1); break; }
     case 'ps-email-all': emailPayslipAll(); break;
     case 'print-remit': printRemittanceSummary(); break;
@@ -5763,7 +5765,8 @@ function renderOrg(){
   <div class="note" style="margin-top:12px">Source: ${esc(ORG_SRC.title)} — ${ORG_SRC.headcount} positions, ${ORG_SRC.grades} grades, two divisions. The Company Secretary (s.236, Companies Act 2016) is a statutory appointment usually outsourced and is excluded from headcount. Assigning a person to a seat records the role they hold; the charter text itself is reference material, not an employment term.</div>
   ${sb ? `<div class="note" style="margin-top:10px"><b>Basic salary bands</b> — ${esc(ORG_SALARY_NOTE)} Visible to the HR Manager and Managing Director only.</div>` : ''}
   ${sb ? orgBudgetBlock() : ''}
-  ${sb ? orgUtilBlock() : ''}`;
+  ${sb ? orgUtilBlock() : ''}
+  ${canSeeSalaryBands() ? `<div class="split-line" style="margin-top:12px"><button class="btn btn-sm" data-action="ertime-push">Push roster to ER Time</button><span class="tiny dim">Sends employees, emails, leave entitlements and org-chart approvers to the ER Time PWA.</span></div>` : ''}`;
 }
 function orgSeatModal(id){
   const s = orgSeat(id); if(!s) return;
@@ -6429,6 +6432,66 @@ function bindLegalInputs(){
     }
     if(el.id === 'libEmp'){ UI.libEmp = el.value; renderAll(); }
   });
+}
+
+/* ================================================================
+   ER TIME SYNC — attendance & leave (GPS clock-in/out, leave approvals)
+   ER Time is the mobile PWA at /time on the Claw host. The sync token is
+   entered once per browser and kept in localStorage (not in the vault).
+   ================================================================ */
+const ERTIME_URL = 'https://ocw-834332ba-5353-vm.azure.gensparkclaw.com/time';
+function erTimeToken(){
+  let t = '';
+  try { t = localStorage.getItem('ertime.token') || ''; } catch(e){}
+  if(!t){
+    t = (prompt('Paste the ER Time sync token (ER Time → Admin → EDM sync token)') || '').trim();
+    if(t){ try { localStorage.setItem('ertime.token', t); } catch(e){} }
+  }
+  return t;
+}
+async function syncErTime(){
+  const t = erTimeToken(); if(!t){ toast('ER Time token is required'); return; }
+  const month = UI.month;
+  try {
+    const r = await fetch(ERTIME_URL + '/api/edm/monthly?month=' + encodeURIComponent(month), { headers: { 'X-EDM-Token': t } });
+    const j = await r.json();
+    if(!j.ok){ toast('ER Time: ' + (j.error || 'sync failed')); return; }
+    let n = 0, miss = 0;
+    (j.employees || []).forEach(row => {
+      const em = (row.email || '').toLowerCase();
+      const e = state.employees.find(x => (x.email || '').toLowerCase() === em);
+      if(!e){ miss++; return; }
+      const a = getAttendance(e.id, month);
+      a.days = num(row.days);
+      a.otHours = num(row.ot_hours);
+      a.unpaidLeaveDays = num(row.unpaid_leave_days);
+      a.remarks = 'ER Time sync ' + String(j.as_of || '').slice(0, 10);
+      setAttendance(e.id, month, a);
+      e.leaveYtd = { year: Number(month.slice(0, 4)), annual: num(row.annual_taken_ytd), sick: num(row.sick_taken_ytd), unpaid: num(row.unpaid_taken_ytd) };
+      n++;
+    });
+    logAction('ER Time sync', 'Payslips ' + month, n + ' employee(s) updated' + (miss ? ' · ' + miss + ' unmatched' : ''));
+    markDirty(); renderAll();
+    toast('Synced ' + n + ' employee(s) from ER Time' + (miss ? ' · ' + miss + ' unmatched (check email)' : ''));
+  } catch(err){ toast('ER Time unreachable: ' + (err.message || err)); }
+}
+async function pushRosterErTime(){
+  const t = erTimeToken(); if(!t){ toast('ER Time token is required'); return; }
+  const rows = state.employees.filter(e => e.status !== 'resigned' || e.email).map(e => {
+    const s = (e.seat && orgSeat(e.seat)) || ORG_SEATS.find(x => orgNorm(x.title) === orgNorm(e.position));
+    let ap = '';
+    if(s && s.parent){ const p = orgSeat(s.parent); const h = p ? orgHolder(p.id) : null; if(h && h.e && h.e.email) ap = h.e.email; }
+    return { edm_id: e.id, name: e.name, email: (e.email || '').trim(), position: e.position || '', dept: e.dept || '',
+             seat: s ? s.id : '', annual_entitlement: num(e.annualLeave), sick_entitlement: num(e.sickLeave),
+             approver_email: ap, status: e.status || 'active' };
+  });
+  try {
+    const r = await fetch(ERTIME_URL + '/api/roster', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-EDM-Token': t }, body: JSON.stringify({ employees: rows }) });
+    const j = await r.json();
+    if(!j.ok){ toast('ER Time: ' + (j.error || 'roster push failed')); return; }
+    logAction('ER Time roster pushed', 'Employees', j.created + ' new, ' + j.updated + ' updated, ' + j.skipped_no_email + ' without email');
+    toast('Roster sent — ' + j.created + ' new, ' + j.updated + ' updated' + (j.skipped_no_email ? ', ' + j.skipped_no_email + ' without email' : ''));
+  } catch(err){ toast('ER Time unreachable: ' + (err.message || err)); }
 }
 
 /* ---- consent letter (PDPA 2010) ---- */
