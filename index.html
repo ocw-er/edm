@@ -5290,6 +5290,65 @@ function bandText(b){
   const f = n => Number(n).toLocaleString('en-MY');
   return 'RM ' + f(b.min) + ' – ' + f(b.max) + ' / month';
 }
+
+/* Indicative payroll budget 2027–2029 — mid-point of each seat's band as the 2026 basic,
+   increment applied from January 2027, all-in employer cost (basic + EPF 12/13% + SOCSO
+   1.75% + EIS 0.2% + HRD levy 1%, all capped at RM6,000 where applicable). Reference only. */
+function orgIncPct(){
+  const raw = state.settings && state.settings.orgIncPct;
+  if(raw === undefined || raw === null || raw === '') return 4.5;
+  const v = num(raw);
+  return (isFinite(v) && v >= 0 && v <= 20) ? v : 4.5;
+}
+function orgBudgetRows(){
+  const sb = salaryBands(); if(!sb) return null;
+  const inc = orgIncPct() / 100;
+  const years = [2027, 2028, 2029];
+  return years.map(y => {
+    const fac = Math.pow(1 + inc, y - 2026);
+    let basic = 0, epf = 0, soc = 0, eis = 0, hrd = 0, seats = 0;
+    ORG_SEATS.forEach(s => {
+      const b = sb[s.id]; if(!b || b.min == null || b.max == null) return;
+      const w = ((Number(b.min) + Number(b.max)) / 2) * fac;
+      seats += 1;
+      basic += w * 12;
+      epf += Math.ceil(w * (w <= PACK.epf.band ? PACK.epf.erLow : PACK.epf.erHigh)) * 12;
+      soc += r2(Math.min(w, PACK.socso.ceiling) * PACK.socso.er) * 12;
+      eis += r2(Math.min(w, PACK.eis.ceiling) * PACK.eis.er) * 12;
+      hrd += r2(w * PACK.hrd.standard) * 12;
+    });
+    return { year: y, seats, basic: r2(basic), epf: r2(epf), soc: r2(soc), eis: r2(eis), hrd: r2(hrd),
+             total: r2(basic + epf + soc + eis + hrd) };
+  });
+}
+function orgBudgetBlock(){
+  const rows = orgBudgetRows(); if(!rows) return '';
+  const f = n => 'RM ' + Number(n).toLocaleString('en-MY', { maximumFractionDigits: 0 });
+  return `<div class="panel" style="margin-top:16px">
+    <div class="panel-h"><h2>Indicative payroll budget · 2027 – 2029</h2><span class="ref">HR Manager / Managing Director only</span></div>
+    <div class="panel-b">
+      <div class="split-line" style="align-items:end;gap:14px;flex-wrap:wrap;margin-bottom:10px">
+        <div class="field" style="max-width:150px"><label>Annual increment %</label>
+          <input type="number" step="0.1" min="0" max="20" data-orginc value="${orgIncPct()}"></div>
+        <span class="tiny dim">Mid-point of each salary band assumed as the 2026 basic; increment compounded from January 2027. All figures are rounded to the nearest ringgit.</span>
+      </div>
+      <table class="reg">
+        <thead><tr><th>Year</th><th>Seats</th><th class="r">Annual basic</th><th class="r">Employer EPF</th><th class="r">SOCSO</th><th class="r">EIS</th><th class="r">HRD levy</th><th class="r">All-in total</th></tr></thead>
+        <tbody>${rows.map(r => `<tr>
+          <td><b>${r.year}</b></td>
+          <td>${r.seats}</td>
+          <td class="r">${f(r.basic)}</td>
+          <td class="r">${f(r.epf)}</td>
+          <td class="r">${f(r.soc)}</td>
+          <td class="r">${f(r.eis)}</td>
+          <td class="r">${f(r.hrd)}</td>
+          <td class="r"><b>${f(r.total)}</b></td>
+        </tr>`).join('')}</tbody>
+      </table>
+      <p class="tiny dim" style="margin:10px 0 0">All-in cost = basic salary + employer EPF (13% for basic up to RM5,000, 12% above) + SOCSO 1.75% (capped at RM6,000) + EIS 0.2% (capped at RM6,000) + HRD levy 1%. Excludes bonus, allowances, medical, recruitment and other benefits. Reference only, not a budget approval; confirm against actual offers and the current statutory rates.</p>
+    </div>
+  </div>`;
+}
 const ORG_SEATS =   [
     {
       "id": "s01",
@@ -5629,7 +5688,8 @@ function renderOrg(){
   </div>
   ${un.length ? `<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>Staff not mapped to a seat</h2><span class="ref">${un.length}</span></div><div class="panel-b"><p class="tiny dim" style="margin-top:0">Their <b>Position</b> does not match any title in the charter. Open a seat below and assign them, so headcount and the statutory role record line up.</p><div class="og-unlinked">${un.map(e => `<span class="og-pill">${esc(e.name)}<i>${esc(e.position || 'no position')}</i></span>`).join('')}</div></div></div>` : ''}
   <div class="note" style="margin-top:12px">Source: ${esc(ORG_SRC.title)} — ${ORG_SRC.headcount} positions, ${ORG_SRC.grades} grades, two divisions. The Company Secretary (s.236, Companies Act 2016) is a statutory appointment usually outsourced and is excluded from headcount. Assigning a person to a seat records the role they hold; the charter text itself is reference material, not an employment term.</div>
-  ${sb ? `<div class="note" style="margin-top:10px"><b>Basic salary bands</b> — ${esc(ORG_SALARY_NOTE)} Visible to the HR Manager and Managing Director only.</div>` : ''}`;
+  ${sb ? `<div class="note" style="margin-top:10px"><b>Basic salary bands</b> — ${esc(ORG_SALARY_NOTE)} Visible to the HR Manager and Managing Director only.</div>` : ''}
+  ${sb ? orgBudgetBlock() : ''}`;
 }
 function orgSeatModal(id){
   const s = orgSeat(id); if(!s) return;
@@ -5684,7 +5744,11 @@ function orgClear(id){
 function bindOrg(){
   const apply = el => { orgFilters()[el.dataset.og] = el.value; renderAll(); const q = $('#ogQ'); if(q && el.dataset.og === 'q'){ q.focus(); q.setSelectionRange(q.value.length, q.value.length); } };
   document.addEventListener('input', ev => { const el = ev.target; if(el && el.dataset && el.dataset.og) apply(el); });
-  document.addEventListener('change', ev => { const el = ev.target; if(el && el.dataset && el.dataset.og) apply(el); });
+  document.addEventListener('change', ev => {
+    const el = ev.target; if(!el || !el.dataset) return;
+    if(el.dataset.og) apply(el);
+    if(el.dataset.orginc){ state.settings.orgIncPct = num(el.value); markDirty(); renderOrg(); }
+  });
 }
 
 /* ================================================================
