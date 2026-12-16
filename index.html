@@ -1003,7 +1003,7 @@ let UI = { view:'dashboard', month: ym(new Date()), q:'', dept:'', status:'activ
 const TITLES = {
   payslips:['Itemised <i>payslips</i>','Wages · attendance · claims · EA 1955 s.24','Payslips'],
   dashboard:['Compliance <em>dashboard</em>','Company register · Malaysia','Dashboard'],
-  organisation:['Organisation <em>structure</em>','12 graded seats · 2 divisions · role charter','Organisation'],
+  organisation:['Organisation <em>structure</em>','13 graded seats · 2 divisions · role charter','Organisation'],
   employees:['Employee <em>register</em>','Records · statutory identifiers','Employees'],
   handbook:['Handbook <em>acknowledgment</em>','Version control · read & sign-off record','Handbook'],
   library:['HR <em>library</em>','Legal document templates · signed copies · proof on file','Library'],
@@ -5248,10 +5248,10 @@ function bindAlogFilters(){
 
 
 /* ================================================================
-   ORGANISATION — 12 graded seats from the approved role charter
+   ORGANISATION — 13 graded seats from the approved role charter
    ================================================================ */
 const ORG_DIVS = { company:'Board & Shareholders', pc:'Projects & Commercial', fcs:'Finance & Corporate Services' };
-const ORG_SRC = { title:'Organisation Structure & Role Charter', headcount:12, grades:5, adopted:'16 Dec 2026' };
+const ORG_SRC = { title:'Organisation Structure & Role Charter', headcount:13, grades:5, adopted:'16 Dec 2026' };
 const ORG_SEATS =   [
     {
       "id": "s01",
@@ -5268,7 +5268,7 @@ const ORG_SEATS =   [
         "Sets corporate strategy, annual budgets and growth targets (C&I rooftop, NEM/CRESS, ground-mount and BESS pipeline).",
         "Discharges directors' duties under the Companies Act 2016 — act in good faith, avoid conflicts, ensure proper books and statutory filings.",
         "Approves major contracts, pricing strategy, banking facilities and tenders above delegated limits.",
-        "Leads, appraises and develops the management team; owns the succession and hiring plan for all 12 approved positions.",
+        "Leads, appraises and develops the management team; owns the succession and hiring plan for all 13 approved positions.",
         "Chairs monthly management reviews — project delivery, cash position, HSE performance and pipeline.",
         "Maintains principal-level relationships with clients, funders, TNB, SEDA and the Energy Commission."
       ],
@@ -5282,14 +5282,14 @@ const ORG_SEATS =   [
       "tone": "green",
       "div": "pc",
       "parent": "s01",
-      "team": "Oversees 6",
-      "reports": "Managing Director · Direct reports: 2 Managers, total 6",
+      "team": "Oversees 7",
+      "reports": "Managing Director · Direct reports: 3 Managers, total 7",
       "scope": "Owns end-to-end project delivery and the commercial pipeline — engineering coordination, EPC execution, tendering and client management.",
       "duties": [
         "Governs project delivery across schedule, cost, quality and safety for all EPC and sub-contracted works.",
         "Leads tender and bid reviews (LSS, NEM, C&I) and approves method statements and execution plans.",
         "Manages main contracts and subcontractor performance, claims and variations.",
-        "Allocates engineering, site and technical resources across concurrent projects within the 12-pax structure.",
+        "Allocates engineering, site and technical resources across concurrent projects within the 13-pax structure.",
         "Acts as HSE focal point — maintains the HSE plan, site inductions and incident reporting under the OSH Act 1994 and FMA 1967.",
         "Deputises for the MD on operational matters and client escalations."
       ],
@@ -5325,14 +5325,14 @@ const ORG_SEATS =   [
       "parent": "s02",
       "team": "Team of 4",
       "reports": "SM, Projects & Commercial · Team of 4",
-      "scope": "Runs site construction, testing, commissioning and handover of solar PV / BESS installations, and oversees project procurement.",
+      "scope": "Runs site construction, testing, commissioning and handover of solar PV / BESS installations.",
       "duties": [
         "Executes the construction programme; supervises subcontractors, material deliveries and site manpower.",
         "Ensures installation complies with approved drawings, Malaysian Standards and Energy Commission (ST) requirements.",
         "Coordinates testing and commissioning and utility inspection / energisation with the ST-registered competent person.",
         "Delivers as-built documentation, handover packs and defect-liability tracking.",
         "Supervises the Senior Executive (Project Execution), the design, site and O&M executives.",
-        "Oversees project procurement — purchase orders, quotations, vendor lists and delivery tracking."
+        "Coordinates with the Procurement Manager on purchase orders, deliveries and vendor performance."
       ],
       "note": ""
     },
@@ -5352,6 +5352,27 @@ const ORG_SEATS =   [
         "Prepares proposals, tender submissions and pricing with the technical team.",
         "Negotiates PPAs, term sheets and supply agreements within approved parameters.",
         "Manages key client and partner relationships through to contract award."
+      ],
+      "note": ""
+    },
+    {
+      "id": "s27",
+      "title": "Manager, Procurement",
+      "gradeCode": "MANAGER",
+      "grade": "Manager",
+      "tone": "brass",
+      "div": "pc",
+      "parent": "s02",
+      "team": "Individual role",
+      "reports": "SM, Projects & Commercial",
+      "scope": "Owns procurement and inbound logistics — sourcing, quotations, purchase orders, vendor management, deliveries and customs clearance.",
+      "duties": [
+        "Sources plant, equipment, materials and services; obtains competitive quotations and recommends award.",
+        "Raises purchase orders, tracks deliveries and maintains vendor and supplier performance records.",
+        "Negotiates pricing, payment terms and delivery schedules with suppliers and freight forwarders.",
+        "Coordinates import documentation, customs clearance, warehousing and site transfers.",
+        "Supports tender pricing and cost estimates with the Business Development team.",
+        "Monitors project procurement spend against budget and reports variances."
       ],
       "note": ""
     },
@@ -5479,7 +5500,7 @@ const ORG_SEATS =   [
       "parent": "s26",
       "team": "Individual role",
       "reports": "Manager, HR & Administration",
-      "scope": "Runs the day-to-day HR administration, employee records and office support for the 12-pax workforce.",
+      "scope": "Runs the day-to-day HR administration, employee records and office support for the 13-pax workforce.",
       "duties": [
         "Maintains personnel files, leave records, employment contracts and onboarding / offboarding checklists.",
         "Prepares payroll inputs and statutory submissions with the Finance Manager.",
@@ -5558,7 +5579,7 @@ function renderOrg(){
     <div class="stat s-brass"><div class="k">Divisions</div><div class="v">2</div><div class="f">Projects & Commercial · Finance</div></div>
     <div class="stat s-ink"><div class="k">Staff off-chart</div><div class="v">${un.length}</div><div class="f">${un.length ? 'not mapped to a seat' : 'everyone is mapped'}</div></div>
   </div>
-  <div class="sec-title"><h2>Organisation chart</h2><p>Grade, reporting line and holder for each of the 12 seats — click a card for its role charter</p></div>
+  <div class="sec-title"><h2>Organisation chart</h2><p>Grade, reporting line and holder for each of the 13 seats — click a card for its role charter</p></div>
   <div class="og-scroll">${ogTree()}</div>
   <div class="og-legend">${Object.entries(byGrade).map(([g, n]) => `<span><i class="lg t-${ORG_SEATS.find(s=>s.grade===g).tone}"></i>${esc(g)} · ${n}</span>`).join('')}</div>
 
