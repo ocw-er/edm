@@ -1080,6 +1080,63 @@ function ensureErAtt(month){
       if(UI.view === 'dashboard') renderDashboard();
     });
 }
+let ER_DAY = { date:'', rows:[], as_of:'', loading:false, error:'', ts:0 };
+function ensureErDay(day){
+  if(ER_DAY.date === day && (ER_DAY.loading || ER_DAY.ts)) return;
+  const t = erTimeStoredToken();
+  if(!t){ ER_DAY = { date:day, rows:[], as_of:'', loading:false, error:'no-token', ts:0 }; return; }
+  ER_DAY = { date:day, rows:[], as_of:'', loading:true, error:'', ts:0 };
+  fetch(ERTIME_URL + '/api/edm/day?date=' + encodeURIComponent(day), { headers:{ 'X-EDM-Token': t } })
+    .then(r => r.json())
+    .then(j => {
+      if(!j.ok) throw new Error(j.error || 'ER Time refused the request');
+      ER_DAY = { date:day, rows:j.employees||[], as_of:j.as_of||'', loading:false, error:'', ts:Date.now() };
+      if(UI.view === 'dashboard') renderDashboard();
+    })
+    .catch(err => {
+      ER_DAY = { date:day, rows:[], as_of:'', loading:false, error:String(err.message||err), ts:Date.now() };
+      if(UI.view === 'dashboard') renderDashboard();
+    });
+}
+function setAttDay(v){
+  ER_DAY = { date:'', rows:[], as_of:'', loading:false, error:'', ts:0 };
+  ensureErDay(v);
+  if(UI.view === 'dashboard') renderDashboard();
+}
+function dashAttendanceDayHTML(){
+  const day = ER_DAY.date || todayYMD();
+  const t = erTimeStoredToken();
+  if(t) ensureErDay(day);
+  const act = state.employees.filter(isActive).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  let inner = '';
+  if(!t){
+    inner = '<div class="empty tiny">Connect ER Time above to see the daily view.</div>';
+  } else if(ER_DAY.loading){
+    inner = '<div class="empty tiny">Loading…</div>';
+  } else if(ER_DAY.error){
+    inner = '<div class="empty tiny">ER Time: ' + esc(ER_DAY.error) + '</div>';
+  } else {
+    const byEmail = {};
+    (ER_DAY.rows || []).forEach(r => { byEmail[String(r.email||'').toLowerCase()] = r; });
+    const LV = { annual:'Annual leave', sick:'Sick leave (MC)', unpaid:'Unpaid leave' };
+    const rows = act.map(e => {
+      const r = byEmail[String(e.email||'').toLowerCase()];
+      if(!r) return '<tr><td><b>' + esc(e.name) + '</b></td><td colspan="4" class="tiny dim">' + (e.email ? 'not sent yet' : 'no email on record') + '</td></tr>';
+      let st;
+      if(r.status === 'present') st = '<span class="tag tag-pass">Present</span>';
+      else if(r.status === 'leave') st = '<span class="tag tag-warn">' + esc(r.leave ? (LV[r.leave.ltype] || r.leave.ltype) : 'On leave') + (r.leave && r.leave.half_day ? ' · half' : '') + '</span>';
+      else st = '<span class="tag tag-fail">Absent</span>';
+      return '<tr>' +
+        '<td><b>' + esc(e.name) + '</b><span class="dim tiny"> &middot; ' + esc(e.position||e.dept||'') + '</span></td>' +
+        '<td class="mono">' + (r.first_in || '—') + '</td>' +
+        '<td class="mono">' + (r.last_out || '—') + '</td>' +
+        '<td class="r mono">' + (r.hours ? r.hours : '—') + '</td>' +
+        '<td>' + st + '</td></tr>';
+    }).join('');
+    inner = '<div class="panel-b flush"><table class="reg"><thead><tr><th>Employee</th><th>In</th><th>Out</th><th class="r">Hours</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+  return '<div class="panel-b" style="border-top:1px solid var(--line-soft)"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px"><b style="font-size:12px">By day</b><input type="date" value="' + esc(day) + '" onchange="setAttDay(this.value)" style="width:auto;padding:3px 6px;font-size:12px"><span class="tiny dim">clock-in / clock-out times for the selected day</span></div></div>' + inner;
+}
 function dashAttendanceHTML(){
   const month = UI.month;
   ensureErAtt(month);
@@ -1111,7 +1168,7 @@ function dashAttendanceHTML(){
     inner = '<div class="panel-b flush"><table class="reg"><thead><tr><th>Employee</th><th class="r">Days</th><th class="r">Hours</th><th class="r">OT h</th><th class="r">Unpaid leave</th><th class="r">Annual (m / ytd)</th><th class="r">Sick (m / ytd)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<div class="panel-b" style="border-top:1px solid var(--line-soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tiny dim">Source: ER Time · as of ' + esc(String(ER_ATT.as_of||'').replace('T',' ').slice(0,16)) + ' · days = days with a clock-in punch; OT = hours over 8/day</span><span style="flex:1"></span><button class="btn btn-sm btn-ghost" data-action="ertime-dash-refresh">Refresh</button></div>';
   }
-  return '<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>Attendance — ER Time <span class="tag">' + monthLabel(month) + '</span></h2><span class="ref">GPS clock-in · leave approvals</span></div>' + inner + '</div>';
+  return '<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>Attendance — ER Time <span class="tag">' + monthLabel(month) + '</span></h2><span class="ref">GPS clock-in · leave approvals</span></div>' + inner + dashAttendanceDayHTML() + '</div>';
 }
 function dashPayslipsHTML(){
   const month = UI.month;
