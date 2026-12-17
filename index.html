@@ -380,7 +380,29 @@ table.alog .nowrap{white-space:nowrap}
 .alog-cat.c-other{color:var(--ink-3)}
 
 .og-scroll{overflow:auto;border:1px solid var(--line);border-radius:3px;background:#FBFAF5;padding:16px 18px 20px}
-.og-tree{min-width:960px}
+.og-tree{overflow:visible}
+.og-chart{padding:8px 4px 10px;overflow-x:auto}
+.og-chart ul{display:flex;justify-content:flex-start;align-items:flex-start;padding:0;margin:0;position:relative;list-style:none;width:max-content}
+.og-chart > ul{margin:0 auto}
+.og-chart ul ul{padding-top:24px}
+.og-chart li{list-style:none;position:relative;padding:24px 8px 0;display:flex;flex-direction:column;align-items:center}
+.og-chart li::before,.og-chart li::after{content:"";position:absolute;top:0;right:50%;width:50%;height:24px;border-top:1.5px solid #A9B4B7}
+.og-chart li::after{right:auto;left:50%;border-left:1.5px solid #A9B4B7}
+.og-chart li:only-child::before,.og-chart li:only-child::after{display:none}
+.og-chart li:only-child{padding-top:0}
+.og-chart li:first-child::before,.og-chart li:last-child::after{border:0 none}
+.og-chart li:last-child::before{border-right:1.5px solid #A9B4B7;border-radius:0 6px 0 0}
+.og-chart li:first-child::after{border-radius:6px 0 0 0}
+.og-chart ul ul::before{content:"";position:absolute;top:0;left:50%;width:0;height:24px;border-left:1.5px solid #A9B4B7}
+.og-chart li>.og-card{width:176px;margin:0;flex:none;text-align:left;box-shadow:0 1px 2px rgba(24,40,48,.05)}
+.og-chart li>.og-card .og-role{font-size:11.5px}
+.og-chart .og-root{padding-top:0}
+.og-chart .og-root>li{padding-top:0}
+.og-chart .og-root>li::before,.og-chart .og-root>li::after{display:none}
+.og-chart .og-root>li>.og-card{width:224px;border-width:1px 1px 1px 4px;padding:9px 11px}
+.og-chart .og-root>li>.og-card .og-role{font-size:13px}
+.og-chart .og-root>li>.og-card .og-holder{font-size:11.5px}
+.og-chart li>.og-card.vac-holder{border-style:dashed}
 .og-md{display:flex;justify-content:center;margin-bottom:16px}
 .og-divs{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
 .og-div{border-top:2px solid var(--line);padding-top:10px}
@@ -5929,20 +5951,12 @@ function ogChild(s){
 }
 function ogTree(){
   const md = orgSeat('s01');
-  return `<div class="og-tree">
-    <div class="og-md">${ogCard(md)}</div>
-    <div class="og-divs">
-      ${['pc', 'fcs'].map(d => {
-        const sm = ORG_SEATS.find(s => s.div === d && s.grade === 'Senior Manager');
-        return `<div class="og-div ${d}">
-          <div class="og-div-h">${esc(ORG_DIVS[d])}</div>
-          ${sm ? ogCard(sm) : ''}
-          <div class="og-mgrs">${sm ? orgChildren(sm.id).filter(m => m.grade === 'Manager').map(m => `<div class="og-mgr">${ogCard(m, true)}<div class="og-slots">${orgChildren(m.id).map(ogChild).join('')}</div></div>`).join('') : ''}</div>
-          ${sm && orgChildren(sm.id).some(m => m.grade !== 'Manager') ? `<div class="og-slots">${orgChildren(sm.id).filter(m => m.grade !== 'Manager').map(ogChild).join('')}</div>` : ''}
-        </div>`;
-      }).join('')}
-    </div>
-  </div>`;
+  if(!md) return '';
+  function branch(s){
+    const kids = orgChildren(s.id);
+    return `<li>${ogCard(s, !kids.length)}${kids.length ? '<ul>' + kids.map(branch).join('') + '</ul>' : ''}</li>`;
+  }
+  return `<div class="og-chart"><ul class="og-root">${branch(md)}</ul></div>`;
 }
 function renderOrg(){
   const f = orgFilters();
@@ -5958,7 +5972,7 @@ function renderOrg(){
     <div class="stat s-brass"><div class="k">Divisions</div><div class="v">2</div><div class="f">Projects & Commercial · Finance</div></div>
     <div class="stat s-ink"><div class="k">Staff off-chart</div><div class="v">${un.length}</div><div class="f">${un.length ? 'not mapped to a seat' : 'everyone is mapped'}</div></div>
   </div>
-  <div class="sec-title"><h2>Organisation chart</h2><p>Grade, reporting line and holder for each of the 12 seats — click a card for its role charter</p></div>
+  <div class="sec-title"><h2>Organisation chart</h2><p>Hierarchy view — Managing Director at the top, reporting lines down to every one of the 12 seats · click a card for its role charter</p></div>
   <div class="og-scroll">${ogTree()}</div>
   <div class="og-legend">${Object.entries(byGrade).map(([g, n]) => `<span><i class="lg t-${ORG_SEATS.find(s=>s.grade===g).tone}"></i>${esc(g)} · ${n}</span>`).join('')}</div>
 
@@ -5993,6 +6007,8 @@ function renderOrg(){
   ${sb ? orgBudgetBlock() : ''}
   ${sb ? orgUtilBlock() : ''}
   ${canSeeSalaryBands() ? `<div class="split-line" style="margin-top:12px"><button class="btn btn-sm" data-action="ertime-push">Push roster to ER Time</button><span class="tiny dim">Sends employees, emails, leave entitlements and org-chart approvers to the ER Time PWA.</span></div>` : ''}`;
+  const oc = document.querySelector('#view-organisation .og-chart');
+  if(oc && oc.scrollWidth > oc.clientWidth){ oc.scrollLeft = (oc.scrollWidth - oc.clientWidth) / 2; }
 }
 function orgSeatModal(id){
   const s = orgSeat(id); if(!s) return;
