@@ -1185,14 +1185,14 @@ function dashAttendanceHTML(){
       return '<tr>' +
         '<td><b>' + esc(e.name) + '</b><span class="dim tiny"> &middot; ' + esc(e.position||e.dept||'') + '</span></td>' +
         '<td class="r mono"><b>' + num(r.days) + '</b></td>' +
-        '<td class="r mono">' + num(r.hours) + '</td>' +
+        '<td class="r mono">' + num(r.hours) + ' <span class="dim tiny">/ ' + num(r.required_hours || 160) + '</span>' + (num(r.shortfall_hours) > 0 ? '<br><span class="tiny" style="color:#B42318">short ' + num(r.shortfall_hours) + ' h</span>' : '') + '</td>' +
         '<td class="r mono">' + num(r.ot_hours) + '</td>' +
         '<td class="r mono">' + num(r.unpaid_leave_days) + '</td>' +
         '<td class="r mono">' + num(r.annual_taken_month) + ' <span class="dim tiny">/ ' + num(r.annual_taken_ytd) + ' ytd</span></td>' +
         '<td class="r mono">' + num(r.sick_taken_month) + ' <span class="dim tiny">/ ' + num(r.sick_taken_ytd) + ' ytd</span></td>' +
         '</tr>';
     }).join('');
-    inner = '<div class="panel-b flush"><table class="reg"><thead><tr><th>Employee</th><th class="r">Days</th><th class="r">Hours</th><th class="r">OT h</th><th class="r">Unpaid leave</th><th class="r">Annual (m / ytd)</th><th class="r">Sick (m / ytd)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    inner = '<div class="panel-b flush"><table class="reg"><thead><tr><th>Employee</th><th class="r">Days</th><th class="r">Hours / 160</th><th class="r">OT h</th><th class="r">Unpaid leave</th><th class="r">Annual (m / ytd)</th><th class="r">Sick (m / ytd)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<div class="panel-b" style="border-top:1px solid var(--line-soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tiny dim">Source: ER Time · as of ' + esc(String(ER_ATT.as_of||'').replace('T',' ').slice(0,16)) + ' · days = days with a clock-in punch; OT = hours over 8/day</span><span style="flex:1"></span><button class="btn btn-sm btn-ghost" data-action="ertime-dash-refresh">Refresh</button></div>';
   }
   return '<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>Attendance — ER Time <span class="tag">' + monthLabel(month) + '</span></h2><span class="ref">GPS clock-in · leave approvals</span></div>' + inner + dashAttendanceDayHTML() + '</div>';
