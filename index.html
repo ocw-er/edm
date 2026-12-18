@@ -1151,6 +1151,7 @@ function dashAttendanceDayHTML(){
       if(!r) return '<tr><td><b>' + esc(e.name) + '</b></td><td colspan="4" class="tiny dim">' + (e.email ? 'not sent yet' : 'no email on record') + '</td></tr>';
       let st;
       if(r.status === 'present') st = '<span class="tag tag-pass">Present</span>';
+      else if(r.status === 'trip') st = '<span class="tag tag-info">Business trip' + (r.trip && r.trip.kind ? ' · ' + esc(r.trip.kind) : '') + '</span>';
       else if(r.status === 'leave') st = '<span class="tag tag-warn">' + esc(r.leave ? (LV[r.leave.ltype] || r.leave.ltype) : 'On leave') + (r.leave && r.leave.half_day ? ' · half' : '') + '</span>';
       else st = '<span class="tag tag-fail">Absent</span>';
       return '<tr>' +
