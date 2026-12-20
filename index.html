@@ -747,9 +747,15 @@ function skbbkRate(d){ const hit = PACK.skbbk.filter(r => r.from <= d); return h
 /* ---------- statutory engine ---------- */
 const allowances = e => num(e.allowance);
 function otPay(e){ const h = num(e.otHours); if(!h) return 0; return r2(num(e.basic)/26/8*1.5*h); }
-const grossPay = e => r2(num(e.basic) + allowances(e) + otPay(e));
+const grossWages = e => r2(num(e.basic) + allowances(e) + otPay(e));
+const grossPay = e => r2(num(e.basic) + directorFee(e) + allowances(e) + otPay(e));
 const epfWage = e => r2(num(e.basic) + allowances(e));
 const hourlyRate = e => r2(num(e.basic)/26/8);
+/* Director fee — taxable income paid beside the basic salary. The tax on a director's remuneration is borne by the company
+   (not deducted from the director's net pay). EPF / SOCSO stay on wages only. */
+const directorFee = e => Math.max(0, num(e.directorFee));
+const isDirector = e => directorFee(e) > 0;
+const dirTaxByCo = e => isDirector(e) && e.dirTaxCompany !== false;
 function epfFor(e, at){
   const age = ageAt(e.dob, at) ?? 30, w = epfWage(e), nat = e.nationality;
   let er = 0, ee = 0, note = '';
@@ -759,7 +765,7 @@ function epfFor(e, at){
   return { er: Math.ceil(er), ee: Math.ceil(ee), note, age };
 }
 function socsoFor(e, at){
-  const age = ageAt(e.dob, at) ?? 30, gross = grossPay(e);
+  const age = ageAt(e.dob, at) ?? 30, gross = grossWages(e);
   const w = Math.min(gross, PACK.socso.ceiling), nat = e.nationality;
   let er=0, ee=0, eisEr=0, eisEe=0, sk=0, note='';
   if(nat === 'FOREIGN'){ er = w*PACK.socso.foreignEr; note = 'Non-citizen · employment injury only'; }
@@ -783,14 +789,15 @@ function statutoryFor(e, monthStr){
   const epf = epfFor(e, at), soc = socsoFor(e, at), gross = grossPay(e);
   const hrd = state.settings.hrdRegistered ? r2(gross*(state.settings.hrdRate === 'small' ? PACK.hrd.small : PACK.hrd.standard)) : 0;
   const pcb = estimatePcb(e, gross, epf.ee);
-  return { gross, epfEr:epf.er, epfEe:epf.ee, epfNote:epf.note, socEr:soc.er, socEe:soc.ee, eisEr:soc.eisEr, eisEe:soc.eisEe, sk:soc.sk, socNote:soc.note, cappedWage:Math.min(gross,PACK.socso.ceiling), hrd, pcb, net:r2(gross-epf.ee-soc.ee-soc.sk-soc.eisEe-pcb), cost:r2(gross+epf.er+soc.er+soc.eisEr+hrd) };
+  const pcbBorne = dirTaxByCo(e) ? pcb : 0, pcbEe = r2(pcb - pcbBorne);
+  return { gross, epfEr:epf.er, epfEe:epf.ee, epfNote:epf.note, socEr:soc.er, socEe:soc.ee, eisEr:soc.eisEr, eisEe:soc.eisEe, sk:soc.sk, socNote:soc.note, cappedWage:Math.min(gross,PACK.socso.ceiling), hrd, pcb, pcbEe, pcbBorne, net:r2(gross-epf.ee-soc.ee-soc.sk-soc.eisEe-pcbEe), cost:r2(gross+epf.er+soc.er+soc.eisEr+hrd+pcbBorne) };
 }
 
 /* ---------- employee model ---------- */
 function blankEmp(){
   return { id:'', name:'', ic:'', nationality:'MY', dob:'', gender:'F', email:'', phone:'', address:'',
     dept:'', position:'', empType:'permanent', joinDate:'', confirmDate:'', endDate:'',
-    basic:0, allowance:0, allowanceLabel:'Fixed allowance', otHours:0,
+    basic:0, directorFee:0, dirTaxCompany:true, allowance:0, allowanceLabel:'Fixed allowance', otHours:0,
     epfNo:'', socsoNo:'', eisNo:'', taxNo:'', bank:'', bankAcct:'',
     marital:'single', children:0, spouseWorking:true,
     passType:'', passExpiry:'', levyPaid:true,
@@ -1443,7 +1450,7 @@ function renderPayroll(){
       <td class="r money">${money(s.eisEe)}</td><td class="r money">${money(s.pcb)}</td>
       <td class="r money"><b>${money(s.net)}</b></td><td class="r money dim">${money(s.cost)}</td></tr>`;
   }).join('');
-  const T = list.reduce((a,e)=>{ const s = statutoryFor(e, month); for(const k of ['gross','epfEr','epfEe','socEr','socEe','sk','eisEe','pcb','net','cost']) a[k]+=s[k]; a.hrd += s.hrd; return a; }, { gross:0,epfEr:0,epfEe:0,socEr:0,socEe:0,sk:0,eisEe:0,pcb:0,net:0,cost:0,hrd:0 });
+  const T = list.reduce((a,e)=>{ const s = statutoryFor(e, month); for(const k of ['gross','epfEr','epfEe','socEr','socEe','sk','eisEe','pcb','pcbEe','pcbBorne','net','cost']) a[k]+=s[k]; a.hrd += s.hrd; return a; }, { gross:0,epfEr:0,epfEe:0,socEr:0,socEe:0,sk:0,eisEe:0,pcb:0,pcbEe:0,pcbBorne:0,net:0,cost:0,hrd:0 });
   const cards = [['EPF',T.epfEr+T.epfEe,'Remit by 15th · i-Akaun'],['SOCSO',T.socEr+T.socEe+T.sk,'Incl. SKBBK employee share'],['EIS',T.eisEe*2,'0.2% each, capped RM6,000'],['PCB / MTD',T.pcb,'e-PCB by 15th'],['HRD levy',T.hrd,'1% of wages']];
   $('#view-payroll').innerHTML = `
   <div class="toolbar">
@@ -1459,8 +1466,8 @@ function renderPayroll(){
   </div>
   <div class="grid g4" style="margin-bottom:14px">
     <div class="stat s-ink"><div class="k">Gross wages</div><div class="v">${nf0.format(T.gross)}</div><div class="f">${list.length} active employees</div></div>
-    <div class="stat s-green"><div class="k">Employer share</div><div class="v">${nf0.format(T.epfEr+T.socEr+T.eisEe+T.hrd)}</div><div class="f">EPF · SOCSO · EIS · levy</div></div>
-    <div class="stat s-brass"><div class="k">Employee deductions</div><div class="v">${nf0.format(T.epfEe+T.socEe+T.sk+T.eisEe+T.pcb)}</div><div class="f">EPF · SOCSO · SKBBK · EIS · PCB</div></div>
+    <div class="stat s-green"><div class="k">Employer share</div><div class="v">${nf0.format(T.epfEr+T.socEr+T.eisEe+T.hrd+T.pcbBorne)}</div><div class="f">EPF · SOCSO · EIS · levy${T.pcbBorne?' · PCB borne':''}</div></div>
+    <div class="stat s-brass"><div class="k">Employee deductions</div><div class="v">${nf0.format(T.epfEe+T.socEe+T.sk+T.eisEe+T.pcbEe)}</div><div class="f">EPF · SOCSO · SKBBK · EIS · PCB${T.pcbBorne?' (director tax borne by company RM '+nf0.format(T.pcbBorne)+')':''}</div></div>
     <div class="stat s-red"><div class="k">Net payable</div><div class="v">${nf0.format(T.net)}</div><div class="f">Bank file ready</div></div>
   </div>
   <div class="panel"><div class="table-wrap"><table class="reg">
@@ -1721,12 +1728,12 @@ function detailHTML(e){
 
     <div class="sec-title"><h2 style="font-size:17px">Statutory cost</h2><p>${esc(monthLabel(UI.month))}</p></div>
     <div class="panel"><div class="panel-b flush"><table class="reg"><tbody>
-      <tr><td>Gross pay <span class="sub">basic ${money(e.basic)} + allowance ${money(e.allowance)}${num(e.otHours)?' + OT '+money(otPay(e)):''}</span></td><td class="r money">${money(s.gross)}</td></tr>
+      <tr><td>Gross pay <span class="sub">basic ${money(e.basic)}${directorFee(e)?' + director fee '+money(directorFee(e)):''} + allowance ${money(e.allowance)}${num(e.otHours)?' + OT '+money(otPay(e)):''}</span></td><td class="r money">${money(s.gross)}</td></tr>
       <tr><td>EPF <span class="sub">${esc(s.epfNote)}</span></td><td class="r money">${money(s.epfEr)} <span class="dim">/ ${money(s.epfEe)}</span></td></tr>
       <tr><td>SOCSO <span class="sub">${esc(s.socNote)}</span></td><td class="r money">${money(s.socEr)} <span class="dim">/ ${money(s.socEe)}</span></td></tr>
       ${s.sk?'<tr><td>SKBBK <span class="sub">employee only · 0.75%</span></td><td class="r money">— <span class="dim">/ '+money(s.sk)+'</span></td></tr>':''}
       <tr><td>EIS</td><td class="r money">${money(s.eisEr)} <span class="dim">/ ${money(s.eisEe)}</span></td></tr>
-      <tr><td>PCB / MTD <span class="sub">annualised estimate</span></td><td class="r money">— <span class="dim">/ ${money(s.pcb)}</span></td></tr>
+      <tr><td>PCB / MTD <span class="sub">annualised estimate${s.pcbBorne?' · paid by company':''}</span></td><td class="r money">${s.pcbBorne?money(s.pcbBorne):'—'} <span class="dim">/ ${money(s.pcbEe)}</span></td></tr>
       <tr><td>HRD Corp levy</td><td class="r money">${money(s.hrd)}</td></tr>
       <tr><td><b>Net pay</b></td><td class="r money"><b>${money(s.net)}</b></td></tr>
       <tr><td><b>Total cost to employer</b></td><td class="r money"><b>${money(s.cost)}</b></td></tr>
@@ -1791,8 +1798,8 @@ function editorHTML(e){
       ${inp('status','Status',{options:{active:'Active',resigned:'Resigned',terminated:'Terminated',inactive:'Inactive'}})}${inp('exitDate','Exit date',{type:'date'})}${inp('exitReason','Exit reason',{col:2})}
     </div></fieldset>
     <fieldset><legend>Pay</legend><div class="form-grid">
-      ${inp('basic','Basic wage (RM)',{type:'number',money:true,req:true})}${inp('allowance','Fixed allowance (RM)',{type:'number',money:true})}${inp('allowanceLabel','Allowance label',{})}${inp('otHours','Overtime hours this month',{type:'number'})}
-    </div><p class="hint" style="margin-top:6px">Minimum wage is tested on basic wage only. EPF wages = basic + fixed allowance; SOCSO uses gross including overtime.</p></fieldset>
+      ${inp('basic','Basic wage (RM)',{type:'number',money:true,req:true})}${inp('directorFee','Director fee (RM)',{type:'number',money:true,hint:'Taxable income paid beside the basic salary'})}${inp('allowance','Fixed allowance (RM)',{type:'number',money:true})}${inp('allowanceLabel','Allowance label',{})}${inp('otHours','Overtime hours this month',{type:'number'})}
+    </div><div style="margin-top:8px">${inp('dirTaxCompany','Tax on the director fee is paid by the company (not deducted from the director’s net pay)',{type:'checkbox',hint:'Ticked by default. The director fee is taxable income; PCB / MTD on it is borne by the company.'})}</div><p class="hint" style="margin-top:6px">Minimum wage is tested on basic wage only. EPF wages = basic + fixed allowance; SOCSO uses gross including overtime. Director fee is taxable income beside basic; EPF / SOCSO remain on wages only.</p></fieldset>
     <fieldset><legend>Statutory identifiers</legend><div class="form-grid">
       ${inp('epfNo','EPF member no.',{})}${inp('socsoNo','SOCSO no.',{})}${inp('eisNo','EIS no.',{})}${inp('taxNo','Income tax no.',{})}
       ${inp('bank','Bank',{col:2})}${inp('bankAcct','Account no.',{col:2})}
@@ -1862,6 +1869,7 @@ function submitForm(ev){
   if(!data.name) mark('name','Name is required');
   if(!data.joinDate) mark('joinDate','Join date is required');
   if(data.basic < 0) mark('basic','Cannot be negative');
+  if(data.directorFee < 0) mark('directorFee','Cannot be negative');
   if(data.dob && data.joinDate && data.dob >= data.joinDate) mark('dob','Check date of birth');
   if(errors.length){ toast(errors[0]); return; }
   const id = UI.drawerId;
@@ -1877,7 +1885,7 @@ function submitForm(ev){
     const i = state.employees.findIndex(x => x.id === id);
     data.id = id;
     state.employees[i] = data;
-    logAction('Record updated', data.name, 'Basic RM' + money(data.basic));
+    logAction('Record updated', data.name, 'Basic RM' + money(data.basic) + (data.directorFee ? ' · director fee RM' + money(data.directorFee) : ''));
     toast('Record saved');
   } else {
     data.id = uid();
@@ -1911,8 +1919,8 @@ function payslipForYtd(e, mm){
   const claimY = r2(clY.reduce((t,c) => t + num(c.amount), 0));
   const allowY = r2(alY.reduce((t,a) => t + num(a.amount), 0));
   const unpaidY = r2((num(e.basic) + num(e.allowance)) / 26 * num(aY.unpaidLeaveDays));
-  const grossY = r2(num(e.basic) + num(e.allowance) + allowY + otY + claimY);
-  return { gross: r2(grossY - unpaidY), claimTotal: claimY, s: sY, net: r2(grossY - unpaidY - sY.epfEe - sY.socEe - sY.sk - sY.eisEe - sY.pcb) };
+  const grossY = r2(num(e.basic) + directorFee(e) + num(e.allowance) + allowY + otY + claimY);
+  return { gross: r2(grossY - unpaidY), claimTotal: claimY, s: sY, net: r2(grossY - unpaidY - sY.epfEe - sY.socEe - sY.sk - sY.eisEe - sY.pcbEe) };
 }
 function payslipFor(e, month){
   const s = statutoryFor(e, month);
@@ -1925,7 +1933,7 @@ function payslipFor(e, month){
   const allowEpf = r2(allow.filter(a => a.epf).reduce((t,a) => t + num(a.amount), 0));
   const epfEeBase = r2(num(e.basic) + num(e.allowance) + allowEpf);
   const epfEe = r2(epfEeBase * (num(e.epfErElection) > 0 ? PACK.epf.ee : PACK.epf.ee));
-  const gross = r2(num(e.basic) + num(e.allowance) + allowTotal + otAmt + claimTotal);
+  const gross = r2(num(e.basic) + directorFee(e) + num(e.allowance) + allowTotal + otAmt + claimTotal);
   const unpaid = r2((num(e.basic) + num(e.allowance)) / 26 * num(att.unpaidLeaveDays));
   const netGross = r2(gross - unpaid);
   const hourRate = r2(num(e.basic) / 26 / 8);
@@ -1933,7 +1941,7 @@ function payslipFor(e, month){
   const earlyAmt = r2(hourRate * num(att.earlyH));
   const tofAmt = r2(hourRate * num(att.tofH));
   const adjTotal = r2(lateAmt + earlyAmt + tofAmt);
-  const net = r2(netGross - s.epfEe - s.socEe - s.sk - s.eisEe - s.pcb - adjTotal);
+  const net = r2(netGross - s.epfEe - s.socEe - s.sk - s.eisEe - s.pcbEe - adjTotal);
   // year-to-date across all wage months in the calendar year of `month`
   const yr = month.slice(0, 4);
   const months = [];
@@ -2064,18 +2072,19 @@ function ensureEmpNos(){ state.employees.forEach(function(e){ if(!e.empNo) e.emp
 function payslipLines(e, month){
   const p = payslipFor(e, month), s = p.statutory, a = p.att, c = state.company || {};
   const earn = [['BASIC PAY', money(num(e.basic))]];
+  if(directorFee(e) > 0) earn.push(['DIRECTOR FEE', money(directorFee(e))]);
   if(num(e.allowance) > 0) earn.push(['FIXED ALLOWANCE' + (e.allowanceLabel ? ' — ' + String(e.allowanceLabel).toUpperCase() : ''), money(num(e.allowance))]);
   p.allow.forEach(function(al){ earn.push(['ALLOWANCE — ' + String(al.label).toUpperCase(), money(num(al.amount))]); });
   p.claims.forEach(function(cl){ earn.push(['CLAIM — ' + String(CLAIM_TYPES[cl.type] || cl.type).toUpperCase() + (cl.description ? ' (' + String(cl.description).toUpperCase() + ')' : ''), money(num(cl.amount))]); });
   if(p.otAmt > 0) earn.push(['NORMAL OT — ' + num(a.otHours) + ' H @ 1.5×', money(p.otAmt)]);
   const ded = [['EMPLOYEE EPF', money(s.epfEe)], ['EMPLOYEE SOCSO', money(s.socEe)], ['EMPLOYEE EIS', money(s.eisEe)]];
   if(num(s.sk) > 0) ded.push(['EMPLOYEE SKBBK / SIP', money(s.sk)]);
-  if(num(s.pcb) > 0) ded.push(['EMPLOYEE PCB / MTD', money(s.pcb)]);
+  if(num(s.pcbEe) > 0) ded.push(['EMPLOYEE PCB / MTD', money(s.pcbEe)]);
   if(p.unpaid > 0) ded.push(['UNPAID LEAVE — ' + p.unpaidDays + ' D', money(p.unpaid)]);
   if(p.lateAmt > 0) ded.push(['LATENESS — ' + num(a.lateH) + ' H', money(p.lateAmt)]);
   if(p.earlyAmt > 0) ded.push(['EARLY OUT — ' + num(a.earlyH) + ' H', money(p.earlyAmt)]);
   if(p.tofAmt > 0) ded.push(['TIME OFF — ' + num(a.tofH) + ' H', money(p.tofAmt)]);
-  const dedTotal = r2(s.epfEe + s.socEe + s.eisEe + s.sk + s.pcb + p.unpaid + p.adjTotal);
+  const dedTotal = r2(s.epfEe + s.socEe + s.eisEe + s.sk + s.pcbEe + p.unpaid + p.adjTotal);
   return { p:p, s:s, a:a, earn:earn, ded:ded, dedTotal:dedTotal, company:c };
 }
 function payslipEmailBody(e, month){
@@ -2096,7 +2105,7 @@ function payslipEmailBody(e, month){
   L.push('');
   L.push('NET PAY: RM ' + money(p.net));
   L.push('');
-  L.push("EMPLOYER CONTRIBUTION — EPF (E'YER): RM " + money(s.epfEr) + " · SOCSO (E'YER): RM " + money(s.socEr) + " · EIS (E'YER): RM " + money(s.eisEr));
+  L.push("EMPLOYER CONTRIBUTION — EPF (E'YER): RM " + money(s.epfEr) + " · SOCSO (E'YER): RM " + money(s.socEr) + " · EIS (E'YER): RM " + money(s.eisEr) + (num(s.pcbBorne) ? " · PCB / MTD BORNE BY COMPANY: RM " + money(s.pcbBorne) : ''));
   L.push('YTD ' + month.slice(0,4) + ' — gross RM ' + money(p.ytd.gross) + ' · net RM ' + money(p.ytd.net) + ' · EPF (employee) RM ' + money(p.ytd.epfEe));
   L.push('');
   L.push('This is a computer-generated payslip sent to the company and private email addresses on record. The printed payslip remains the authoritative copy.');
@@ -2198,7 +2207,7 @@ function printPayslipBatch(emps){
       '<tr><td class="lbl">BASE RATE</td><td>' + money(num(e.basic)) + '</td><td class="lbl">WORKING DAYS</td><td>' + workDays.toFixed(2) + '</td><td class="lbl">DW / EO / LAT / TOF</td><td>' + num(a.days).toFixed(2) + ' / ' + num(a.earlyH).toFixed(2) + ' / ' + num(a.lateH).toFixed(2) + ' / ' + num(a.tofH).toFixed(2) + '</td></tr>' +
       '</table>');
     w.document.write('<table class="two"><tr><th colspan="2">EARNINGS / INCOME</th><th colspan="2">DEDUCTION</th></tr>' + rows + '</table>');
-    w.document.write('<table class="er"><tr><th>EPF (E\'YER)</th><th>SOCSO (E\'YER)</th><th>EIS (E\'YER)</th><th>HRD LEVY</th></tr><tr><td>' + money(s.epfEr) + '</td><td>' + money(s.socEr) + '</td><td>' + money(s.eisEr) + '</td><td>' + money(s.hrd || 0) + '</td></tr></table>');
+    w.document.write('<table class="er"><tr><th>EPF (E\'YER)</th><th>SOCSO (E\'YER)</th><th>EIS (E\'YER)</th><th>HRD LEVY</th>' + (num(s.pcbBorne) ? '<th>PCB (PAID BY CO.)</th>' : '') + '</tr><tr><td>' + money(s.epfEr) + '</td><td>' + money(s.socEr) + '</td><td>' + money(s.eisEr) + '</td><td>' + money(s.hrd || 0) + '</td>' + (num(s.pcbBorne) ? '<td>' + money(s.pcbBorne) + '</td>' : '') + '</tr></table>');
     w.document.write('<div class="leave"><span>YTD AL: ' + num(e.annualLeave).toFixed(2) + ' DAYS [ENTITLEMENT]</span><span>YTD MC: ' + num(e.sickLeave).toFixed(2) + ' DAYS [ENTITLEMENT]</span><span>YTD GROSS: RM ' + money(p.ytd.gross) + '</span><span>YTD NET: RM ' + money(p.ytd.net) + '</span></div>');
     w.document.write('<div class="sig"><b>APPROVED BY :</b><b>RECEIVED BY :</b></div>');
     w.document.write('</div>');
@@ -3406,13 +3415,14 @@ function selfPay(){
   $('#viewEyebrow').textContent = 'Statutory breakdown for ' + monthLabel(UI.month);
   $('#view-self-pay').innerHTML = `
   <div class="grid g4" style="margin-bottom:14px">
-    <div class="stat s-ink"><div class="k">Gross pay</div><div class="v">${money(s.gross)}</div><div class="f">basic ${money(e.basic)} + allowance ${money(e.allowance)}</div></div>
-    <div class="stat s-brass"><div class="k">Deductions</div><div class="v">${money(s.epfEe+s.socEe+s.sk+s.eisEe+s.pcb)}</div><div class="f">EPF · SOCSO · SKBBK · EIS · PCB</div></div>
+    <div class="stat s-ink"><div class="k">Gross pay</div><div class="v">${money(s.gross)}</div><div class="f">basic ${money(e.basic)}${directorFee(e)?' + director fee '+money(directorFee(e)):''} + allowance ${money(e.allowance)}</div></div>
+    <div class="stat s-brass"><div class="k">Deductions</div><div class="v">${money(s.epfEe+s.socEe+s.sk+s.eisEe+s.pcbEe)}</div><div class="f">EPF · SOCSO · SKBBK · EIS · PCB</div></div>
     <div class="stat s-green"><div class="k">Net pay</div><div class="v">${money(s.net)}</div><div class="f">credited to ${esc(e.bank||'your bank')}</div></div>
-    <div class="stat"><div class="k">Employer adds</div><div class="v">${money(s.epfEr+s.socEr+s.eisEr+s.hrd)}</div><div class="f">EPF · SOCSO · EIS · levy</div></div>
+    <div class="stat"><div class="k">Employer adds</div><div class="v">${money(s.epfEr+s.socEr+s.eisEr+s.hrd+s.pcbBorne)}</div><div class="f">EPF · SOCSO · EIS · levy${s.pcbBorne?' · director tax':''}</div></div>
   </div>
   <div class="panel"><div class="panel-h"><h2>Where the money goes</h2><span class="ref">${esc(monthLabel(UI.month))}</span></div><div class="panel-b flush"><table class="reg"><tbody>
     <tr><td>Basic wage</td><td class="r money">${money(e.basic)}</td></tr>
+    ${directorFee(e)?'<tr><td>Director fee <span class="sub">taxable income</span></td><td class="r money">'+money(directorFee(e))+'</td></tr>':''}
     <tr><td>${esc(e.allowanceLabel||'Fixed allowance')}</td><td class="r money">${money(e.allowance)}</td></tr>
     ${num(e.otHours)?'<tr><td>Overtime · '+num(e.otHours)+' hours at 1.5×</td><td class="r money">'+money(otPay(e))+'</td></tr>':''}
     <tr><td><b>Gross</b></td><td class="r money"><b>${money(s.gross)}</b></td></tr>
@@ -3420,7 +3430,8 @@ function selfPay(){
     <tr><td>SOCSO employee <span class="sub">capped at RM6,000 wages</span></td><td class="r money">−${money(s.socEe)}</td></tr>
     ${s.sk?'<tr><td>SKBBK (LINDUNG 24 Jam) 0.75%</td><td class="r money">−'+money(s.sk)+'</td></tr>':''}
     <tr><td>EIS employee 0.2%</td><td class="r money">−${money(s.eisEe)}</td></tr>
-    <tr><td>PCB / MTD <span class="sub">annualised estimate</span></td><td class="r money">−${money(s.pcb)}</td></tr>
+    <tr><td>PCB / MTD <span class="sub">annualised estimate${s.pcbBorne?' · paid by company':''}</span></td><td class="r money">−${money(s.pcbEe)}</td></tr>
+    ${s.pcbBorne?'<tr><td>Director tax on director fee <span class="sub">borne by the company — not deducted</span></td><td class="r money">'+money(s.pcbBorne)+'</td></tr>':''}
     <tr><td><b>Net pay</b></td><td class="r money"><b>${money(s.net)}</b></td></tr>
   </tbody></table></div></div>
   <div class="note" style="margin-top:12px">Figures are estimates for your reference, not a payslip. Official EPF and PERKESO tables are banded and may differ by a few sen. Your payslip and EA form are the authoritative record.</div>`;
@@ -3820,8 +3831,8 @@ function hrInboxMount(){
 const AV = 'rekod.er.admin.v4', AQ_PREFIX = 'ERAQ1.';
 let HR_ROLE = 'manager', AK = null, ADMIN_BASE = null, AQ_PENDING = null;
 const AQ_FILES = {};
-const SALARY_FIELDS = ['basic','allowance','allowanceLabel','bank','bankAcct','claims','extraAllow','salary','bonus','increment'];
-const ADMIN_HIDDEN_FIELDS = ['basic','allowance','allowanceLabel','bank','bankAcct','salary','bonus'];
+const SALARY_FIELDS = ['basic','directorFee','dirTaxCompany','allowance','allowanceLabel','bank','bankAcct','claims','extraAllow','salary','bonus','increment'];
+const ADMIN_HIDDEN_FIELDS = ['basic','directorFee','dirTaxCompany','allowance','allowanceLabel','bank','bankAcct','salary','bonus'];
 const ADMIN_EDITABLE = ['name','position','dept','joinDate','confirmDate','status','nationality','ic','passType','passNo','passExpiry','levyAmount','phone','email','address','marital','children','epfNo','socsoNo','taxNo','ecName','ecPhone','ecRelation','empNo','seat','notes'];
 function isAdmin(){ return ROLE === 'hr' && HR_ROLE === 'admin'; }
 function adminBlobGet(){ try { const s = localStorage.getItem(AV); return s ? JSON.parse(s) : null; } catch(e){ return null; } }
