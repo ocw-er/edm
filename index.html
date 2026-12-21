@@ -6620,7 +6620,7 @@ async function saveDocFile(empId, kind, file){
   if(!/^image\//.test(file.type) && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '')){
     toast('That is not an image file'); return;
   }
-  if(file.size > 12 * 1024 * 1024){ toast('That photo is over 12 MB — take a lower-resolution one'); return; }
+  if(file.size > 50 * 1024 * 1024){ toast('That photo is over 50 MB — take a lower-resolution one'); return; }
   const prog = $('#docProg'); if(prog) prog.classList.remove('hide');
   try {
     const img = await watermarkImage(file, e, DOC_KINDS[kind].label);
@@ -6888,7 +6888,7 @@ function renderLibrary(){
       <select id="libEmp">${emps.map(x => `<option value="${x.id}"${x.id === UI.libEmp ? ' selected' : ''}>${esc(x.name)}${x.position ? ' · ' + esc(x.position) : ''}</option>`).join('')}</select></div>
   </div>
   <div class="panel-b flush"><table class="reg"><thead><tr><th>Document</th><th>Status</th><th style="text-align:right">Action</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <div class="panel-b"><p class="tiny dim" style="margin:0">Accepted: PDF, JPG or PNG up to 12 MB. Files are encrypted (AES-256-GCM) and written to the EDM folder when linked. Only HR and the employee can view them.</p></div>
+  <div class="panel-b"><p class="tiny dim" style="margin:0">Accepted: PDF, JPG or PNG up to 50 MB. Files are encrypted (AES-256-GCM) and written to the EDM folder when linked. Only HR and the employee can view them.</p></div>
   </div>
   ${libDocsHTML()}`;
 }
@@ -6908,7 +6908,7 @@ function libDocsHTML(){
   return `<div class="sec-title"><h2>Additional HR documents</h2><p>Attach any further HR document for future use — policies, memos, circulars, licences, insurance certificates, letters. Encrypted with the EDM vault.</p></div>
   <div class="panel"><div class="panel-h"><h2>HR document attachments</h2><div class="split-line"><button class="btn btn-sm btn-primary" data-action="libdoc-add">Attach document</button></div></div>
   <div class="panel-b flush"><table class="reg"><thead><tr><th>Document</th><th>Category</th><th>File</th><th style="text-align:right">Action</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <div class="panel-b"><p class="tiny dim" style="margin:0">Attached by HR · PDF, image or Office file up to 12 MB · encrypted at rest (AES-256-GCM) and stored with the EDM vault. Visible to HR only.</p></div>
+  <div class="panel-b"><p class="tiny dim" style="margin:0">Attached by HR · PDF, image or Office file up to 50 MB · encrypted at rest (AES-256-GCM) and stored with the EDM vault. Visible to HR only.</p></div>
   </div>`;
 }
 
@@ -6917,7 +6917,7 @@ function libdocModal(){
     <div class="field"><label>Document title</label><input id="ldTitle" placeholder="e.g. Anti-Bribery Policy 2026"></div>
     <div class="field"><label>Category</label><select id="ldCat"><option>Policy</option><option>Memo / circular</option><option>Statutory / licence</option><option>Insurance</option><option>Training</option><option>Other</option></select></div>
     <div class="field"><label>Note (optional)</label><input id="ldNote" placeholder="Reference, effective date or remarks"></div>
-    <div class="doc-pick"><label class="doc-btn"><b>Choose file</b><span>PDF, image or Office file up to 12 MB</span>
+    <div class="doc-pick"><label class="doc-btn"><b>Choose file</b><span>PDF, image or Office file up to 50 MB</span>
       <input type="file" id="ldFile" accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.csv,.txt" hidden></label></div>
     <div id="ldProg" class="doc-prog hide"><span class="spin"></span> Encrypting and filing…</div>`,
     '<button class="btn" data-action="close-modal">Cancel</button><button class="btn btn-primary" data-action="libdoc-save">Attach</button>');
@@ -6927,7 +6927,7 @@ async function libdocSave(){
   const title = (($('#ldTitle') || {}).value || '').trim();
   if(!title){ toast('Enter a document title'); return; }
   if(!f){ toast('Choose a file to attach'); return; }
-  if(f.size > 12 * 1024 * 1024){ toast('That file is over 12 MB'); return; }
+  if(f.size > 50 * 1024 * 1024){ toast('That file is over 50 MB'); return; }
   const prog = $('#ldProg'); if(prog) prog.classList.remove('hide');
   try {
     const dataUrl = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => rej(new Error('That file could not be read')); fr.readAsDataURL(f); });
@@ -7024,7 +7024,7 @@ function legalUploadModal(empId, kind){
   openModal('Signed copy — ' + k.label, `
     <p class="tiny dim" style="margin-top:0">File the signed or scanned copy for <b>${esc(e.name)}</b>. The copy is encrypted against the employee&rsquo;s record and kept as proof.</p>
     ${meta ? `<div class="note" style="margin-bottom:10px">On file — ${esc(meta.fileName || 'file')} · ${fmtDate(meta.at)} · ${Math.round((meta.bytes || 0) / 1024)} KB. Uploading again replaces it.</div>` : ''}
-    <div class="doc-pick"><label class="doc-btn"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v13H4z"/><path d="M12 8.5v6M9 11.5h6"/></svg><b>Choose file</b><span>PDF or image (JPG, PNG, HEIC) up to 12 MB</span>
+    <div class="doc-pick"><label class="doc-btn"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v13H4z"/><path d="M12 8.5v6M9 11.5h6"/></svg><b>Choose file</b><span>PDF or image (JPG, PNG, HEIC) up to 50 MB</span>
       <input type="file" accept="application/pdf,image/*" data-legalfile="${kind}" data-emp="${empId}" hidden></label></div>
     <div id="legalProg" class="doc-prog hide"><span class="spin"></span> Encrypting and filing…</div>
     <div class="note tiny" style="margin-top:10px">Visible only to HR and to the employee&rsquo;s own record under PDPA 2010.</div>`,
@@ -7037,7 +7037,7 @@ async function saveLegalFile(empId, kind, file){
   const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
   const isImg = /^image\//.test(file.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '');
   if(!isPdf && !isImg){ toast('That is not a PDF or an image'); return; }
-  if(file.size > 12 * 1024 * 1024){ toast('That file is over 12 MB — use a smaller scan'); return; }
+  if(file.size > 50 * 1024 * 1024){ toast('That file is over 50 MB — use a smaller scan'); return; }
   const prog = $('#legalProg'); if(prog) prog.classList.remove('hide');
   try {
     const dataUrl = await new Promise((res, rej) => {
