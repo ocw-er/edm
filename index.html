@@ -760,13 +760,17 @@ function skbbkRate(d){ const hit = PACK.skbbk.filter(r => r.from <= d); return h
 const allowances = e => num(e.allowance);
 function otPay(e){ const h = num(e.otHours); if(!h) return 0; return r2(num(e.basic)/26/8*1.5*h); }
 const grossWages = e => r2(num(e.basic) + allowances(e) + otPay(e));
-const grossPay = e => r2(num(e.basic) + directorFee(e) + allowances(e) + otPay(e));
+const grossPay = (e, month) => r2(num(e.basic) + dirFeeFor(e, month) + allowances(e) + otPay(e));
 const epfWage = e => r2(num(e.basic) + allowances(e));
 const hourlyRate = e => r2(num(e.basic)/26/8);
-/* Director fee — taxable income paid beside the basic salary. The tax on a director's remuneration is borne by the company
+/* Director fee — paid quarterly, the amount is not fixed: each payout is recorded (year, quarter, payout date, amount).
+   It is taxable income in the month the payout is dated; the tax on a director's remuneration is borne by the company
    (not deducted from the director's net pay). EPF / SOCSO stay on wages only. */
-const directorFee = e => Math.max(0, num(e.directorFee));
-const isDirector = e => directorFee(e) > 0;
+const dirFeesOf = e => (Array.isArray(e.dirFees) ? e.dirFees : []);
+function dirFeeFor(e, month){ const mm = String(month || '').slice(0, 7); if(!mm) return 0; return r2(dirFeesOf(e).filter(f => String(f.date || '').slice(0, 7) === mm).reduce((t, f) => t + num(f.amount), 0)); }
+function dirFeeYear(e, year){ const y = String(year || '').slice(0, 4); return r2(dirFeesOf(e).filter(f => String(f.date || '').slice(0, 4) === y).reduce((t, f) => t + num(f.amount), 0)); }
+function dirFeeLabel(f){ return ([f.quarter, f.year].filter(Boolean).join(' ') || String(f.date || '').slice(0, 7)); }
+const isDirector = e => e.isDirector === true || dirFeesOf(e).length > 0 || num(e.directorFee) > 0;
 const dirTaxByCo = e => isDirector(e) && e.dirTaxCompany !== false;
 function epfFor(e, at){
   const age = ageAt(e.dob, at) ?? 30, w = epfWage(e), nat = e.nationality;
@@ -786,8 +790,9 @@ function socsoFor(e, at){
   return { er:r2(er), ee:r2(ee), eisEr:r2(eisEr), eisEe:r2(eisEe), sk:r2(sk), capped:gross > PACK.socso.ceiling, note, age };
 }
 function annualTax(c){ let t = 0; for(const [lo,hi,rate] of PACK.tax){ if(c > lo) t += (Math.min(c,hi)-lo)*rate; } return t; }
-function estimatePcb(e, gross, epfEe){
-  const annual = gross*12;
+function estimatePcb(e, gross, epfEe, month){
+  const fee = dirFeeFor(e, month);
+  const annual = r2((gross - fee) * 12 + dirFeeYear(e, String(month || UI.month || '').slice(0, 4)));
   const epfRelief = Math.min(epfEe*12, PACK.relief.epfCap);
   const spouse = (e.marital === 'married' && e.spouseWorking === false) ? PACK.relief.spouse : 0;
   const kids = Math.min(num(e.children), 8)*PACK.relief.child;
@@ -798,9 +803,9 @@ function estimatePcb(e, gross, epfEe){
 }
 function statutoryFor(e, monthStr){
   const at = ymd(monthEnd(monthStr));
-  const epf = epfFor(e, at), soc = socsoFor(e, at), gross = grossPay(e);
+  const epf = epfFor(e, at), soc = socsoFor(e, at), gross = grossPay(e, monthStr);
   const hrd = state.settings.hrdRegistered ? r2(gross*(state.settings.hrdRate === 'small' ? PACK.hrd.small : PACK.hrd.standard)) : 0;
-  const pcb = estimatePcb(e, gross, epf.ee);
+  const pcb = estimatePcb(e, gross, epf.ee, monthStr);
   const pcbBorne = dirTaxByCo(e) ? pcb : 0, pcbEe = r2(pcb - pcbBorne);
   return { gross, epfEr:epf.er, epfEe:epf.ee, epfNote:epf.note, socEr:soc.er, socEe:soc.ee, eisEr:soc.eisEr, eisEe:soc.eisEe, sk:soc.sk, socNote:soc.note, cappedWage:Math.min(gross,PACK.socso.ceiling), hrd, pcb, pcbEe, pcbBorne, net:r2(gross-epf.ee-soc.ee-soc.sk-soc.eisEe-pcbEe), cost:r2(gross+epf.er+soc.er+soc.eisEr+hrd+pcbBorne) };
 }
@@ -809,7 +814,7 @@ function statutoryFor(e, monthStr){
 function blankEmp(){
   return { id:'', name:'', ic:'', nationality:'MY', dob:'', gender:'F', email:'', phone:'', address:'',
     dept:'', position:'', empType:'permanent', joinDate:'', confirmDate:'', endDate:'',
-    basic:0, directorFee:0, dirTaxCompany:true, allowance:0, allowanceLabel:'Fixed allowance', otHours:0,
+    basic:0, isDirector:false, directorFee:0, dirTaxCompany:true, dirFees:[], allowance:0, allowanceLabel:'Fixed allowance', otHours:0,
     epfNo:'', socsoNo:'', eisNo:'', taxNo:'', bank:'', bankAcct:'',
     marital:'single', children:0, spouseWorking:true,
     passType:'', passExpiry:'', levyPaid:true,
@@ -1748,7 +1753,7 @@ function detailHTML(e){
 
     <div class="sec-title"><h2 style="font-size:17px">Statutory cost</h2><p>${esc(monthLabel(UI.month))}</p></div>
     <div class="panel"><div class="panel-b flush"><table class="reg"><tbody>
-      <tr><td>Gross pay <span class="sub">basic ${money(e.basic)}${directorFee(e)?' + director fee '+money(directorFee(e)):''} + allowance ${money(e.allowance)}${num(e.otHours)?' + OT '+money(otPay(e)):''}</span></td><td class="r money">${money(s.gross)}</td></tr>
+      <tr><td>Gross pay <span class="sub">basic ${money(e.basic)}${dirFeeFor(e, UI.month)?' + director fee '+money(dirFeeFor(e, UI.month)):''} + allowance ${money(e.allowance)}${num(e.otHours)?' + OT '+money(otPay(e)):''}</span></td><td class="r money">${money(s.gross)}</td></tr>
       <tr><td>EPF <span class="sub">${esc(s.epfNote)}</span></td><td class="r money">${money(s.epfEr)} <span class="dim">/ ${money(s.epfEe)}</span></td></tr>
       <tr><td>SOCSO <span class="sub">${esc(s.socNote)}</span></td><td class="r money">${money(s.socEr)} <span class="dim">/ ${money(s.socEe)}</span></td></tr>
       ${s.sk?'<tr><td>SKBBK <span class="sub">employee only · 0.75%</span></td><td class="r money">— <span class="dim">/ '+money(s.sk)+'</span></td></tr>':''}
@@ -1768,6 +1773,9 @@ function detailHTML(e){
 
     <div class="sec-title"><h2 style="font-size:17px">Special benefits</h2><p>${benefitsOf(e).length} recorded</p></div>
     <div class="panel">${benefitsBlock(e)}</div>
+
+    <div class="sec-title"><h2 style="font-size:17px">Director fee — quarterly payouts</h2><p>${dirFeesOf(e).length} payout(s) recorded · quarterly, amount not fixed</p></div>
+    <div class="panel">${dirFeesBlock(e)}</div>
 
     <div class="sec-title"><h2 style="font-size:17px">Disciplinary record</h2><p>${disciplineOf(e).length} entries · HR only</p></div>
     <div class="panel">${disciplineBlock(e)}</div>
@@ -1818,8 +1826,8 @@ function editorHTML(e){
       ${inp('status','Status',{options:{active:'Active',resigned:'Resigned',terminated:'Terminated',inactive:'Inactive'}})}${inp('exitDate','Exit date',{type:'date'})}${inp('exitReason','Exit reason',{col:2})}
     </div></fieldset>
     <fieldset><legend>Pay</legend><div class="form-grid">
-      ${inp('basic','Basic wage (RM)',{type:'number',money:true,req:true})}${inp('directorFee','Director fee (RM)',{type:'number',money:true,hint:'Taxable income paid beside the basic salary'})}${inp('allowance','Fixed allowance (RM)',{type:'number',money:true})}${inp('allowanceLabel','Allowance label',{})}${inp('otHours','Overtime hours this month',{type:'number'})}
-    </div><div style="margin-top:8px">${inp('dirTaxCompany','Tax on the director fee is paid by the company (not deducted from the director’s net pay)',{type:'checkbox',hint:'Ticked by default. The director fee is taxable income; PCB / MTD on it is borne by the company.'})}</div><p class="hint" style="margin-top:6px">Minimum wage is tested on basic wage only. EPF wages = basic + fixed allowance; SOCSO uses gross including overtime. Director fee is taxable income beside basic; EPF / SOCSO remain on wages only.</p></fieldset>
+      ${inp('basic','Basic wage (RM)',{type:'number',money:true,req:true})}${inp('isDirector','Director — receives director fee (paid quarterly, amount varies)',{type:'checkbox',hint:'Record each quarterly payout in the employee record → Director fee'})}${inp('allowance','Fixed allowance (RM)',{type:'number',money:true})}${inp('allowanceLabel','Allowance label',{})}${inp('otHours','Overtime hours this month',{type:'number'})}
+    </div><div style="margin-top:8px">${inp('dirTaxCompany','Tax on the director fee is paid by the company (not deducted from the director’s net pay)',{type:'checkbox',hint:'Ticked by default. The director fee is taxable income in the month paid; PCB / MTD on it is borne by the company.'})}</div><p class="hint" style="margin-top:6px">Minimum wage is tested on basic wage only. EPF wages = basic + fixed allowance; SOCSO uses gross including overtime. Director fee is taxable income beside basic; EPF / SOCSO remain on wages only.</p></fieldset>
     <fieldset><legend>Statutory identifiers</legend><div class="form-grid">
       ${inp('epfNo','EPF member no.',{})}${inp('socsoNo','SOCSO no.',{})}${inp('eisNo','EIS no.',{})}${inp('taxNo','Income tax no.',{})}
       ${inp('bank','Bank',{col:2})}${inp('bankAcct','Account no.',{col:2})}
@@ -1848,6 +1856,7 @@ function readForm(){
   const prev = UI.drawerId ? state.employees.find(x => x.id === UI.drawerId) : null;
   e.hbAcks = prev ? (prev.hbAcks || []) : [];
   e.benefits = prev ? (prev.benefits || []) : [];
+  e.dirFees = prev ? (prev.dirFees || []) : [];
   e.discipline = prev ? (prev.discipline || []) : [];
   e.access = prev ? (prev.access || blankEmp().access) : blankEmp().access;
   e.selfUpdatedAt = prev ? (prev.selfUpdatedAt || '') : '';
@@ -1889,7 +1898,6 @@ function submitForm(ev){
   if(!data.name) mark('name','Name is required');
   if(!data.joinDate) mark('joinDate','Join date is required');
   if(data.basic < 0) mark('basic','Cannot be negative');
-  if(data.directorFee < 0) mark('directorFee','Cannot be negative');
   if(data.dob && data.joinDate && data.dob >= data.joinDate) mark('dob','Check date of birth');
   if(errors.length){ toast(errors[0]); return; }
   const id = UI.drawerId;
@@ -1905,7 +1913,7 @@ function submitForm(ev){
     const i = state.employees.findIndex(x => x.id === id);
     data.id = id;
     state.employees[i] = data;
-    logAction('Record updated', data.name, 'Basic RM' + money(data.basic) + (data.directorFee ? ' · director fee RM' + money(data.directorFee) : ''));
+    logAction('Record updated', data.name, 'Basic RM' + money(data.basic) + (data.isDirector ? ' · director (quarterly fee)' : ''));
     toast('Record saved');
   } else {
     data.id = uid();
@@ -1939,7 +1947,7 @@ function payslipForYtd(e, mm){
   const claimY = r2(clY.reduce((t,c) => t + num(c.amount), 0));
   const allowY = r2(alY.reduce((t,a) => t + num(a.amount), 0));
   const unpaidY = r2((num(e.basic) + num(e.allowance)) / 26 * num(aY.unpaidLeaveDays));
-  const grossY = r2(num(e.basic) + directorFee(e) + num(e.allowance) + allowY + otY + claimY);
+  const grossY = r2(num(e.basic) + dirFeeFor(e, mm) + num(e.allowance) + allowY + otY + claimY);
   return { gross: r2(grossY - unpaidY), claimTotal: claimY, s: sY, net: r2(grossY - unpaidY - sY.epfEe - sY.socEe - sY.sk - sY.eisEe - sY.pcbEe) };
 }
 function payslipFor(e, month){
@@ -1953,7 +1961,7 @@ function payslipFor(e, month){
   const allowEpf = r2(allow.filter(a => a.epf).reduce((t,a) => t + num(a.amount), 0));
   const epfEeBase = r2(num(e.basic) + num(e.allowance) + allowEpf);
   const epfEe = r2(epfEeBase * (num(e.epfErElection) > 0 ? PACK.epf.ee : PACK.epf.ee));
-  const gross = r2(num(e.basic) + directorFee(e) + num(e.allowance) + allowTotal + otAmt + claimTotal);
+  const gross = r2(num(e.basic) + dirFeeFor(e, month) + num(e.allowance) + allowTotal + otAmt + claimTotal);
   const unpaid = r2((num(e.basic) + num(e.allowance)) / 26 * num(att.unpaidLeaveDays));
   const netGross = r2(gross - unpaid);
   const hourRate = r2(num(e.basic) / 26 / 8);
@@ -2092,7 +2100,7 @@ function ensureEmpNos(){ state.employees.forEach(function(e){ if(!e.empNo) e.emp
 function payslipLines(e, month){
   const p = payslipFor(e, month), s = p.statutory, a = p.att, c = state.company || {};
   const earn = [['BASIC PAY', money(num(e.basic))]];
-  if(directorFee(e) > 0) earn.push(['DIRECTOR FEE', money(directorFee(e))]);
+  dirFeesOf(e).filter(f => String(f.date || '').slice(0, 7) === String(month).slice(0, 7)).forEach(f => earn.push(['DIRECTOR FEE' + (dirFeeLabel(f) ? ' — ' + dirFeeLabel(f) : ''), money(num(f.amount))]));
   if(num(e.allowance) > 0) earn.push(['FIXED ALLOWANCE' + (e.allowanceLabel ? ' — ' + String(e.allowanceLabel).toUpperCase() : ''), money(num(e.allowance))]);
   p.allow.forEach(function(al){ earn.push(['ALLOWANCE — ' + String(al.label).toUpperCase(), money(num(al.amount))]); });
   p.claims.forEach(function(cl){ earn.push(['CLAIM — ' + String(CLAIM_TYPES[cl.type] || cl.type).toUpperCase() + (cl.description ? ' (' + String(cl.description).toUpperCase() + ')' : ''), money(num(cl.amount))]); });
@@ -2460,7 +2468,7 @@ function decorateDemo(st){
 function workbookSheets(){
   const month = UI.month, hb = state.settings.hb;
   const emp = [['Employee ID','Full name','IC / passport','Nationality','Date of birth','Gender','Email','Phone','Address','Department','Position','Employment type','Join date','Confirmation date','End date','Basic wage','Fixed allowance','Allowance label','Overtime hours','Gross pay','EPF no.','SOCSO no.','EIS no.','Tax no.','Bank','Account no.','Marital status','Children','Pass type','Pass expiry','Weekly hours','Annual leave','Sick leave','Notice weeks','PDPA consent','Status','Exit date','Exit reason','Notes']];
-  state.employees.forEach(e => emp.push([e.id,e.name,e.ic,NAT_LABEL[e.nationality],e.dob,e.gender,e.email,e.phone,e.address,e.dept,e.position,TYPE_LABEL[e.empType]||e.empType,e.joinDate,e.confirmDate,e.endDate,num(e.basic),num(e.allowance),e.allowanceLabel,num(e.otHours),grossPay(e),e.epfNo,e.socsoNo,e.eisNo,e.taxNo,e.bank,e.bankAcct,e.marital,num(e.children),e.passType,e.passExpiry,num(e.weeklyHours),num(e.annualLeave),num(e.sickLeave),num(e.noticeWeeks),e.pdpConsent,e.status,e.exitDate,e.exitReason,e.notes]));
+  state.employees.forEach(e => emp.push([e.id,e.name,e.ic,NAT_LABEL[e.nationality],e.dob,e.gender,e.email,e.phone,e.address,e.dept,e.position,TYPE_LABEL[e.empType]||e.empType,e.joinDate,e.confirmDate,e.endDate,num(e.basic),num(e.allowance),e.allowanceLabel,num(e.otHours),grossPay(e, month),e.epfNo,e.socsoNo,e.eisNo,e.taxNo,e.bank,e.bankAcct,e.marital,num(e.children),e.passType,e.passExpiry,num(e.weeklyHours),num(e.annualLeave),num(e.sickLeave),num(e.noticeWeeks),e.pdpConsent,e.status,e.exitDate,e.exitReason,e.notes]));
   const ack = [['Employee ID','Employee','IC / passport','Department','Status for v'+hb.version,'Version acknowledged','Acknowledged at','Method','Signature','Read duration (min)','Recorded by']];
   state.employees.forEach(e => {
     const list = (e.hbAcks||[]).slice().sort((a,b)=>String(b.ackAt).localeCompare(String(a.ackAt)));
@@ -2864,6 +2872,10 @@ document.addEventListener('click', ev => {
     case 'read-my-handbook': openReader(SELF); break;
     case 'save-self-profile': saveSelfProfile(); break;
     case 'add-benefit': benefitModal(id); break;
+    case 'add-dirfee': dirFeeModal(id); break;
+    case 'edit-dirfee': dirFeeModal(id, el.dataset.fid); break;
+    case 'save-dirfee': saveDirFee(id, el.dataset.fid); break;
+    case 'del-dirfee': delDirFee(id, el.dataset.fid); break;
     case 'edit-benefit': benefitModal(id, el.dataset.bid); break;
     case 'save-benefit': saveBenefit(id, el.dataset.bid); break;
     case 'del-benefit': { const e = state.employees.find(x=>x.id===id); if(e){ e.benefits = (e.benefits||[]).filter(b=>b.id!==el.dataset.bid); logAction('Benefit removed', e.name, el.dataset.bid); closeModal(); renderAll(); toast('Benefit removed'); } break; }
@@ -3106,6 +3118,62 @@ function saveDiscipline(empId, did){
   if(did){ const i = e.discipline.findIndex(x => x.id === did); e.discipline[i] = rec; logAction('Disciplinary record updated', e.name, rec.allegation); }
   else { e.discipline.push(rec); logAction('Disciplinary action recorded', e.name, (SANCTIONS[rec.sanction]||rec.sanction) + ' · ' + rec.allegation); }
   closeModal(); renderAll(); toast('Disciplinary record saved');
+}
+
+/* ---------- director fee payouts (quarterly, amount not fixed) ---------- */
+const DIRFEE_Q = { Q1:'Q1 (Jan–Mar)', Q2:'Q2 (Apr–Jun)', Q3:'Q3 (Jul–Sep)', Q4:'Q4 (Oct–Dec)' };
+function dirFeesBlock(e){
+  const list = dirFeesOf(e).slice().sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const rows = list.map(f => `<tr>
+      <td><b style="font-size:12px">${esc(f.quarter || '')} ${esc(f.year || '')}</b>${f.note ? '<span class="sub">' + esc(f.note) + '</span>' : ''}</td>
+      <td class="mono tiny">${fmtDate(f.date)}</td>
+      <td class="r money">${money(num(f.amount))}</td>
+      <td class="tiny">${esc(f.ref || '—')}</td>
+      <td class="r"><button class="btn btn-sm btn-ghost" data-action="edit-dirfee" data-id="${e.id}" data-fid="${f.id}">Edit</button></td>
+    </tr>`).join('');
+  const yr = (UI.month || todayYMD()).slice(0,4);
+  return `<div class="panel-b flush">
+    ${list.length ? '<table class="reg"><thead><tr><th>Quarter</th><th>Payout date</th><th class="r">Amount (RM)</th><th>Ref.</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="empty tiny">No director fee payouts recorded.</div>'}
+    <div class="panel-b" style="border-top:1px solid var(--line-soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="tiny dim">Paid quarterly · amount not fixed · ${yr} total <b class="mono">RM ${money(dirFeeYear(e, yr))}</b> · taxable in the month paid</span>
+      <span style="flex:1"></span><button class="btn btn-sm" data-action="add-dirfee" data-id="${e.id}">Add payout</button>
+    </div></div>`;
+}
+function dirFeeModal(empId, fid){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const f = fid ? dirFeesOf(e).find(x => x.id === fid) : null;
+  const yr = (UI.month || todayYMD()).slice(0,4);
+  const v = f || { year: yr, quarter: 'Q4', date: '', amount: '', note: '', ref: '' };
+  openModal(f ? 'Edit director fee payout' : 'Add director fee payout', `
+    <p class="tiny dim" style="margin-top:0">Director fee is paid on a <b>quarterly</b> basis and the amount is not fixed — record the actual amount for each payout. It is taxable income in the month of the payout date; the tax is borne by the company when that box is ticked on the employee record.</p>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field"><label>Year</label><input id="dfYear" type="number" min="2000" max="2100" value="${esc(v.year)}"></div>
+      <div class="field"><label>Quarter</label><select id="dfQ">${Object.entries(DIRFEE_Q).map(([k,l]) => '<option value="' + k + '"' + (v.quarter === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('')}</select></div>
+      <div class="field"><label>Payout date (month it is paid / payslip)</label><input id="dfDate" type="date" value="${esc(v.date)}"></div>
+      <div class="field"><label>Amount (RM)</label><input id="dfAmt" class="money-in" inputmode="decimal" value="${esc(v.amount)}"></div>
+      <div class="field col-2"><label>Note</label><input id="dfNote" value="${esc(v.note)}" placeholder="e.g. Board resolution 2026 / quarterly payout"></div>
+      <div class="field col-2"><label>Reference</label><input id="dfRef" value="${esc(v.ref)}" placeholder="Board minutes / payment ref"></div>
+    </div>`,
+    '<button class="btn" data-action="close-modal">Cancel</button>' + (f ? '<button class="btn btn-danger" data-action="del-dirfee" data-id="' + empId + '" data-fid="' + fid + '">Delete</button>' : '') + '<button class="btn btn-primary" data-action="save-dirfee" data-id="' + empId + '" data-fid="' + (fid || '') + '">Save payout</button>');
+}
+function saveDirFee(empId, fid){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  const rec = { id: fid || uid(), year: String($('#dfYear').value || '').trim(), quarter: $('#dfQ').value, date: $('#dfDate').value, amount: num($('#dfAmt').value), note: ($('#dfNote').value || '').trim(), ref: ($('#dfRef').value || '').trim() };
+  if(!rec.date){ toast('Enter the payout date'); return; }
+  if(!(rec.amount > 0)){ toast('Enter the director fee amount'); return; }
+  e.dirFees = e.dirFees || [];
+  if(fid){ const i = e.dirFees.findIndex(x => x.id === fid); e.dirFees[i] = rec; logAction('Director fee payout updated', e.name, rec.quarter + ' ' + rec.year + ' · RM' + money(rec.amount)); }
+  else { e.dirFees.push(rec); logAction('Director fee payout recorded', e.name, rec.quarter + ' ' + rec.year + ' · RM' + money(rec.amount) + ' · paid ' + rec.date); }
+  closeModal(); renderAll(); if(UI.drawerId === empId) openDrawer(empId);
+  toast('Director fee payout saved');
+}
+function delDirFee(empId, fid){
+  const e = state.employees.find(x => x.id === empId); if(!e) return;
+  if(!confirm('Delete this director fee payout?')) return;
+  e.dirFees = (e.dirFees || []).filter(x => x.id !== fid);
+  logAction('Director fee payout removed', e.name, fid);
+  closeModal(); renderAll(); if(UI.drawerId === empId) openDrawer(empId);
+  toast('Payout removed');
 }
 
 /* ---------- HR blocks inside the employee drawer ---------- */
@@ -3441,14 +3509,14 @@ function selfPay(){
   $('#viewEyebrow').textContent = 'Statutory breakdown for ' + monthLabel(UI.month);
   $('#view-self-pay').innerHTML = `
   <div class="grid g4" style="margin-bottom:14px">
-    <div class="stat s-ink"><div class="k">Gross pay</div><div class="v">${money(s.gross)}</div><div class="f">basic ${money(e.basic)}${directorFee(e)?' + director fee '+money(directorFee(e)):''} + allowance ${money(e.allowance)}</div></div>
+    <div class="stat s-ink"><div class="k">Gross pay</div><div class="v">${money(s.gross)}</div><div class="f">basic ${money(e.basic)}${dirFeeFor(e, UI.month)?' + director fee '+money(dirFeeFor(e, UI.month)):''} + allowance ${money(e.allowance)}</div></div>
     <div class="stat s-brass"><div class="k">Deductions</div><div class="v">${money(s.epfEe+s.socEe+s.sk+s.eisEe+s.pcbEe)}</div><div class="f">EPF · SOCSO · SKBBK · EIS · PCB</div></div>
     <div class="stat s-green"><div class="k">Net pay</div><div class="v">${money(s.net)}</div><div class="f">credited to ${esc(e.bank||'your bank')}</div></div>
     <div class="stat"><div class="k">Employer adds</div><div class="v">${money(s.epfEr+s.socEr+s.eisEr+s.hrd+s.pcbBorne)}</div><div class="f">EPF · SOCSO · EIS · levy${s.pcbBorne?' · director tax':''}</div></div>
   </div>
   <div class="panel"><div class="panel-h"><h2>Where the money goes</h2><span class="ref">${esc(monthLabel(UI.month))}</span></div><div class="panel-b flush"><table class="reg"><tbody>
     <tr><td>Basic wage</td><td class="r money">${money(e.basic)}</td></tr>
-    ${directorFee(e)?'<tr><td>Director fee <span class="sub">taxable income</span></td><td class="r money">'+money(directorFee(e))+'</td></tr>':''}
+    ${dirFeeFor(e, UI.month)?'<tr><td>Director fee <span class="sub">taxable income · quarterly payout</span></td><td class="r money">'+money(dirFeeFor(e, UI.month))+'</td></tr>':''}
     <tr><td>${esc(e.allowanceLabel||'Fixed allowance')}</td><td class="r money">${money(e.allowance)}</td></tr>
     ${num(e.otHours)?'<tr><td>Overtime · '+num(e.otHours)+' hours at 1.5×</td><td class="r money">'+money(otPay(e))+'</td></tr>':''}
     <tr><td><b>Gross</b></td><td class="r money"><b>${money(s.gross)}</b></td></tr>
@@ -3857,8 +3925,8 @@ function hrInboxMount(){
 const AV = 'rekod.er.admin.v4', AQ_PREFIX = 'ERAQ1.';
 let HR_ROLE = 'manager', AK = null, ADMIN_BASE = null, AQ_PENDING = null;
 const AQ_FILES = {};
-const SALARY_FIELDS = ['basic','directorFee','dirTaxCompany','allowance','allowanceLabel','bank','bankAcct','claims','extraAllow','salary','bonus','increment'];
-const ADMIN_HIDDEN_FIELDS = ['basic','directorFee','dirTaxCompany','allowance','allowanceLabel','bank','bankAcct','salary','bonus'];
+const SALARY_FIELDS = ['basic','isDirector','directorFee','dirTaxCompany','dirFees','allowance','allowanceLabel','bank','bankAcct','claims','extraAllow','salary','bonus','increment'];
+const ADMIN_HIDDEN_FIELDS = ['basic','isDirector','directorFee','dirTaxCompany','dirFees','allowance','allowanceLabel','bank','bankAcct','salary','bonus'];
 const ADMIN_EDITABLE = ['name','position','dept','joinDate','confirmDate','status','nationality','ic','passType','passNo','passExpiry','levyAmount','phone','email','address','marital','children','epfNo','socsoNo','taxNo','ecName','ecPhone','ecRelation','empNo','seat','notes'];
 function isAdmin(){ return ROLE === 'hr' && HR_ROLE === 'admin'; }
 function adminBlobGet(){ try { const s = localStorage.getItem(AV); return s ? JSON.parse(s) : null; } catch(e){ return null; } }
