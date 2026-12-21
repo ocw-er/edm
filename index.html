@@ -826,6 +826,7 @@ function blankEmp(){
     hbAcks:[], benefits:[], discipline:[],
     access:{ enabled:false, salt:'', hash:'', setAt:'', lastLogin:'', tempSalt:'', tempHash:'', tempIssued:'', pinLength:4 },
     ecName:'', ecPhone:'', ecRelation:'', bondRef:'', selfUpdatedAt:'', selfReview:false,
+    consent:null, seat:'', seatNoAuto:false, cardReqs:[], selfSeenAt:'',
     status:'active', exitDate:'', exitReason:'', notes:'' };
 }
 const DOC_LABELS = { contract:'Written contract / offer letter', id:'IC or passport copy', handbook:'Handbook issued (signed copy)', medical:'Medical / health record' };
@@ -1848,12 +1849,12 @@ function editorHTML(e){
 `;
 }
 function readForm(){
-  const e = blankEmp();
+  const prev = UI.drawerId ? state.employees.find(x => x.id === UI.drawerId) : null;
+  const e = Object.assign(blankEmp(), prev || {});
   $$('[data-f]', $('#drawer')).forEach(el => { e[el.dataset.f] = el.type === 'checkbox' ? el.checked : (el.type === 'number' ? num(el.value) : el.value.trim()); });
   const docs = {};
   $$('[data-doc]', $('#drawer')).forEach(el => docs[el.dataset.doc] = el.checked);
-  e.docs = docs;
-  const prev = UI.drawerId ? state.employees.find(x => x.id === UI.drawerId) : null;
+  e.docs = Object.assign({}, (prev && prev.docs) || {}, docs);
   e.hbAcks = prev ? (prev.hbAcks || []) : [];
   e.benefits = prev ? (prev.benefits || []) : [];
   e.dirFees = prev ? (prev.dirFees || []) : [];
@@ -3927,7 +3928,12 @@ let HR_ROLE = 'manager', AK = null, ADMIN_BASE = null, AQ_PENDING = null;
 const AQ_FILES = {};
 const SALARY_FIELDS = ['basic','isDirector','directorFee','dirTaxCompany','dirFees','allowance','allowanceLabel','bank','bankAcct','claims','extraAllow','salary','bonus','increment'];
 const ADMIN_HIDDEN_FIELDS = ['basic','isDirector','directorFee','dirTaxCompany','dirFees','allowance','allowanceLabel','bank','bankAcct','salary','bonus'];
-const ADMIN_EDITABLE = ['name','position','dept','joinDate','confirmDate','status','nationality','ic','passType','passNo','passExpiry','levyAmount','phone','email','address','marital','children','epfNo','socsoNo','taxNo','ecName','ecPhone','ecRelation','empNo','seat','notes'];
+const ADMIN_EDITABLE = ['name','position','dept','joinDate','confirmDate','status','nationality','ic','passType','passNo','passExpiry','levyAmount','phone','email','address','marital','children','epfNo','socsoNo','taxNo','ecName','ecPhone','ecRelation','empNo','seat','consent','notes'];
+function adminFieldStr(e, k){
+  if(k === 'consent'){ const c = e && e.consent; return (c && c.agreed) ? ('Signed ' + String(c.at || '').slice(0, 10) + ' · ' + String(c.version || '')) : 'Not signed'; }
+  const v = e ? e[k] : '';
+  return (v === undefined || v === null) ? '' : String(v);
+}
 function isAdmin(){ return ROLE === 'hr' && HR_ROLE === 'admin'; }
 function adminBlobGet(){ try { const s = localStorage.getItem(AV); return s ? JSON.parse(s) : null; } catch(e){ return null; } }
 function adminBlobPut(b){ try { localStorage.setItem(AV, JSON.stringify(b)); return true; } catch(e){ return false; } }
@@ -3996,7 +4002,7 @@ function adminSnapshot(){
   const o = {};
   (state.employees || []).forEach(function(e){
     const rec = {};
-    ADMIN_EDITABLE.forEach(function(k){ rec[k] = (e[k] === undefined ? '' : String(e[k])); });
+    ADMIN_EDITABLE.forEach(function(k){ rec[k] = adminFieldStr(e, k); });
     o[e.id] = rec;
   });
   return o;
@@ -4008,7 +4014,7 @@ function adminPendingRows(){
     const base = ADMIN_BASE[e.id];
     if(!base){ rows.push({ emp:e.name, label:'New employee', from:'-', to:e.name }); return; }
     ADMIN_EDITABLE.forEach(function(k){
-      const cur = (e[k] === undefined ? '' : String(e[k]));
+      const cur = adminFieldStr(e, k);
       if(cur !== base[k]) rows.push({ emp:e.name, label:(typeof CHG_LABEL !== 'undefined' && CHG_LABEL[k]) || k, from:base[k], to:cur });
     });
   });
@@ -4096,8 +4102,8 @@ async function adminReviewPacket(text, fname){
     const live = state.employees.find(function(x){ return x.id === re.id; });
     if(!live){ rows.push({ emp:re.name, label:'New employee', from:'-', to:re.name }); return; }
     ADMIN_EDITABLE.forEach(function(k){
-      const a = (live[k] === undefined ? '' : String(live[k]));
-      const b = (re[k] === undefined ? '' : String(re[k]));
+      const a = adminFieldStr(live, k);
+      const b = adminFieldStr(re, k);
       if(a !== b) rows.push({ emp:re.name, label:(typeof CHG_LABEL !== 'undefined' && CHG_LABEL[k]) || k, from:a, to:b });
     });
   });
@@ -4120,6 +4126,7 @@ async function adminApplyGo(){
     const live = state.employees.find(function(x){ return x.id === re.id; });
     if(!live) return;
     ADMIN_EDITABLE.forEach(function(k){
+      if(k === 'consent'){ if(adminFieldStr(live, k) !== adminFieldStr(re, k)){ live.consent = (re.consent && re.consent.agreed) ? re.consent : null; n++; } return; }
       if(re[k] !== undefined && String(live[k] === undefined ? '' : live[k]) !== String(re[k])){ live[k] = re[k]; n++; }
     });
   });
@@ -4580,6 +4587,7 @@ async function pullSelfEdits(){
           const have = new Set((e.hbAcks||[]).map(a => a.version + '|' + a.ackAt));
           (src.hbAcks || []).forEach(a => { if(!have.has(a.version + '|' + a.ackAt)) (e.hbAcks = e.hbAcks || []).push(a); });
         }
+        if(src.consent && src.consent.agreed && (!e.consent || !e.consent.agreed || String(src.consent.at || '') > String(e.consent.at || ''))) e.consent = src.consent;
         if(Array.isArray(src.cardReqs) && src.cardReqs.length){
           e.cardReqs = e.cardReqs || [];
           src.cardReqs.forEach(function(r){ if(r && r.id && !e.cardReqs.some(x => x.id === r.id)) e.cardReqs.push(r); });
@@ -4602,6 +4610,7 @@ let MK_MERGED = 0;
 /* ---- HR persistence ---- */
 async function persist(){
   if(ROLE === 'self') return persistSelf();
+  if(isAdmin()) return persistAdmin();
   if(!MK) return;
   if(saving){ scheduleSave(); return; }
   saving = true;
