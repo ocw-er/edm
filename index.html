@@ -6468,10 +6468,15 @@ async function edmDocWrite(empId, kind, sealed, wrap){
     return true;
   } catch(e){ return false; }
 }
+async function adminKeyFor(){
+  if(AK) return AK;
+  if(MK && state.adminKey){ try { AK = await unwrapRaw(MK, { iv:state.adminKey.iv, ct:state.adminKey.ct }); } catch(e){} }
+  return AK;
+}
 async function docSave(empId, kind, payload){
   const rk = recKeyFor(empId);
-  const wrap = rk ? 'rk' : 'mk';
-  const key = rk || MK;
+  let wrap = rk ? 'rk' : 'mk', key = rk || MK;
+  if(!key && isAdmin()){ const ak = await adminKeyFor(); if(ak){ key = ak; wrap = 'ak'; } }
   if(!key) throw new Error('No key available for this employee');
   const sealed = await sealWith(key, payload);
   await docIdbPut(docKey(empId, kind), { iv:sealed.iv, ct:sealed.ct, wrap, at:payload.meta.at, bytes:payload.meta.bytes });
@@ -6481,9 +6486,9 @@ async function docSave(empId, kind, payload){
 async function docLoad(empId, kind){
   const rec = await docIdbGet(docKey(empId, kind));
   if(!rec) return null;
-  const order = rec.wrap === 'mk' ? ['mk', 'rk'] : ['rk', 'mk'];
+  const order = rec.wrap === 'rk' ? ['rk', 'mk', 'ak'] : (rec.wrap === 'mk' ? ['mk', 'rk', 'ak'] : ['ak', 'mk', 'rk']);
   for(const w of order){
-    const key = w === 'rk' ? recKeyFor(empId) : MK;
+    const key = w === 'rk' ? recKeyFor(empId) : (w === 'mk' ? MK : await adminKeyFor());
     if(!key) continue;
     try { return await openWith(key, { iv:rec.iv, ct:rec.ct }); } catch(e){}
   }
@@ -6523,7 +6528,7 @@ function loadImg(file){
     let done = false;
     const ok = () => { if(done) return; done = true; res(im); };
     im.onload = ok;
-    im.onerror = () => { if(done) return; done = true; rej(new Error('That file is not a readable image')); };
+    im.onerror = () => { if(done) return; done = true; rej(new Error(/heic|heif/i.test((file && (file.type + ' ' + file.name)) || '') ? 'HEIC photos cannot be read by this browser — set the phone camera to JPEG (Most Compatible) or upload a screenshot' : 'That file is not a readable image')); };
     if(window.URL && URL.createObjectURL){
       const url = URL.createObjectURL(file);
       im.onload = () => { try { URL.revokeObjectURL(url); } catch(e){} ok(); };
