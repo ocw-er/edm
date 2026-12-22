@@ -710,7 +710,7 @@ table.cl-lines-tbl{margin-top:10px;font-size:11.5px} table.cl-lines-tbl td{paddi
    acknowledgment record + Excel export.
    ===================================================================== */
 
-const EDM_BUILD = '2026-12-21 17:40';
+const EDM_BUILD = '2026-12-22 13:30';
 const PACK = {
   version: 'MY-2026.2', verified: '12 Nov 2026',
   minWage: [ { from:'2025-02-01', rate:1700, label:'Minimum Wages Order 2024' }, { from:'2027-06-01', rate:2000, label:'Budget 2027 announcement' } ],
@@ -2752,6 +2752,8 @@ document.addEventListener('click', ev => {
     case 'self-auto-toggle': setSelfAuto(el.checked); break;
     case 'chg-pick': { const f = document.getElementById('chgFile'); if(f) f.click(); break; }
     case 'chg-scan': chgScan(); break;
+    case 'chg-srv': chgFetchServer(); break;
+    case 'chg-review-srv': chgReviewSrv(el.dataset.id); break;
     case 'chg-review': chgReview(CHG_FILES[el.dataset.name] || '', el.dataset.name); break;
     case 'chg-apply-1': chgApplyConfirm(); break;
     case 'chg-apply-2': chgApplyGo(); break;
@@ -3740,7 +3742,7 @@ async function selfSendConfirm(){
   try { const h = await idbGet('self-out-handle'); if(h) folder = h.name || 'linked folder'; } catch(e){}
   openModal('Step 2 of 2 · Send to HR',
     '<p class="tiny dim" style="margin-top:0">The changes are sealed with your own password and can only be opened by the register. ' +
-    (folder ? 'They will be written into <b>' + esc(folder) + '</b> for HR to collect.' : 'They will download as a <span class="mono">.erchg</span> file for you to send to HR.') + '</p>' +
+    'The packet is sent to the HR inbox; if the server is unreachable it is ' + (folder ? 'written into <b>' + esc(folder) + '</b> for HR to collect.' : 'downloaded as a <span class="mono">.erchg</span> file for you to send to HR.') + '</p>' +
     diffTableHTML(rows, '') +
     '<div class="note" style="margin-top:10px">This is the last confirmation. After sending, HR still has to review and accept the change before it reaches the register.</div>',
     '<button class="btn" data-action="self-send-1">Back</button><button class="btn" data-action="self-link-out">' + (folder ? 'Change folder' : 'Link a return folder') + '</button><button class="btn btn-primary" data-action="self-send-go">Send now</button>');
@@ -3751,7 +3753,15 @@ async function selfSendGo(){
   const emp = (state.employees || [])[0] || {};
   const baseName = 'chg-' + String(emp.name || 'employee').replace(/[^A-Za-z0-9]+/g, '-') + '-' + todayYMD() + '-' + String(Date.now()).slice(-5) + '.erchg';
   let where = '';
+  // 1) upload the sealed packet to the HR inbox on the ER Time server (HR picks it up in Registers -> Employee changes)
   try {
+    const r = await fetch(ERTIME_URL + '/api/edm/chg', { method:'POST', headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({ packet: pkt, ic: (SELF_STORE && SELF_STORE.ic) || '', name: emp.name || '' }) });
+    const j = await r.json().catch(function(){ return {}; });
+    if(r.ok && j && j.ok){ where = 'sent to HR inbox' + (j.duplicate ? ' (already waiting)' : ' #' + j.id); }
+  } catch(e){}
+  // 2) fallback: write into the linked return folder, or download the .erchg file
+  if(!where) try {
     const h = await idbGet('self-out-handle');
     if(h && h.getFileHandle){
       let perm = 'granted';
@@ -3829,13 +3839,34 @@ async function chgScan(){
   }).join('') + '</tbody></table>';
   toast(list.length + ' packet(s) found');
 }
+async function chgFetchServer(){
+  const t = erTimeToken(); if(!t){ toast('ER Time sync token is required'); return; }
+  try {
+    const r = await fetch(ERTIME_URL + '/api/edm/chg', { headers:{ 'X-EDM-Token': t } });
+    const j = await r.json();
+    if(!j.ok){ toast('ER Time: ' + (j.error || 'failed')); return; }
+    const list = j.packets || [];
+    const host = document.getElementById('chgList'); if(!host) return;
+    if(!list.length){ host.innerHTML = '<p class="tiny dim" style="margin:0">No change packets waiting on the server.</p>'; toast('Server inbox empty'); return; }
+    host.innerHTML = '<table class="reg"><thead><tr><th>Employee</th><th>Received</th><th>Packet</th><th class="r">Action</th></tr></thead><tbody>' + list.map(function(p){
+      CHG_FILES['srv:' + p.id] = p.packet;
+      return '<tr><td><b>' + esc(p.name || '') + '</b><div class="tiny dim mono">' + esc(p.ic || '') + '</div></td><td class="tiny">' + esc(fmtDateTime(p.received_at || '')) + '</td><td class="mono tiny">#' + p.id + '</td><td class="r"><button class="btn btn-sm btn-primary" data-action="chg-review-srv" data-id="' + p.id + '">Review</button></td></tr>';
+    }).join('') + '</tbody></table>';
+    toast(list.length + ' packet(s) waiting on the server');
+  } catch(err){ toast('ER Time unreachable: ' + (err.message || err)); }
+}
+function chgReviewSrv(id){
+  const text = CHG_FILES['srv:' + id];
+  if(!text){ toast('Packet not loaded — refresh the inbox'); return; }
+  chgReview(text, 'server packet #' + id, id);
+}
 function pickChgFile(inp){
   const f = inp.files && inp.files[0]; if(!f) return;
   const r = new FileReader();
   r.onload = function(){ chgReview(String(r.result || ''), f.name); };
   r.readAsText(f);
 }
-async function chgReview(text, fname){
+async function chgReview(text, fname, srvId){
   const pkt = parseChangePacket(text);
   if(!pkt){ toast('That is not a valid change packet'); return; }
   if(!MK){ toast('Unlock the register with the HR password first'); return; }
@@ -3856,7 +3887,7 @@ async function chgReview(text, fname){
   const fresh = ((rec.emp.hbAcks) || []).filter(function(a){ return !((e.hbAcks) || []).some(function(b){ return b.version === a.version && b.ackAt === a.ackAt; }); });
   if(fresh.length) rows.push({ label:'Handbook acknowledgment', from: chgVal(((e.hbAcks) || []).length), to: chgVal(((e.hbAcks) || []).length + fresh.length) });
   if(!rows.length){ toast('That packet carries no changes to this record'); return; }
-  CHG_PENDING = { pkt:pkt, rec:rec, e:e, name:fname, fname:fname, rows:rows };
+  CHG_PENDING = { pkt:pkt, rec:rec, e:e, name:fname, fname:fname, rows:rows, srvId:srvId || null };
   openModal('Step 1 of 2 · Review ' + e.name + "'s changes",
     '<p class="tiny dim" style="margin-top:0">Sealed by the employee on their own device and opened here with the register key. Source: <span class="mono">' + esc(fname) + '</span> · sent ' + esc(fmtDateTime(pkt.updatedAt || '')) + '</p>' +
     diffTableHTML(rows, 'Nothing has been written to the register yet.') ,
@@ -3906,6 +3937,9 @@ async function chgApplyGo(){
   if(s.fname && EDM.handle && EDM.handle.removeEntry && /\.erchg$/i.test(s.fname)){
     try { await EDM.handle.removeEntry(s.fname); } catch(err){}
   }
+  if(s.srvId){
+    try { const t = erTimeToken(); if(t) await fetch(ERTIME_URL + '/api/edm/chg/' + s.srvId + '/ack', { method:'POST', headers:{ 'X-EDM-Token': t } }); } catch(err){}
+  }
   closeModal(); CHG_PENDING = null; renderAll();
   toast('Applied ' + n + ' change(s)' + (EDM.status === 'linked' ? ' — EDM file updated' : ''));
 }
@@ -3914,8 +3948,8 @@ function hrInboxMount(){
   if(!host || ROLE === 'self' || document.getElementById('chgInbox')) return;
   const panel = document.createElement('div');
   panel.id = 'chgInbox'; panel.className = 'panel'; panel.style.marginTop = '14px';
-  panel.innerHTML = '<div class="panel-h"><h2>Employee changes <span class="tag">sealed packets</span></h2><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="file" id="chgFile" accept=".erchg,text/plain" class="hide" onchange="pickChgFile(this)"><button class="btn btn-sm" data-action="chg-pick">Open packet file</button><button class="btn btn-sm btn-primary" data-action="chg-scan">Scan EDM folder</button></div></div>' +
-    '<div class="panel-b" id="chgList"><p class="tiny dim" style="margin:0">Edits employees make on their own laptop or phone arrive as sealed packets. Scan the EDM folder, or open a packet the employee sent you. Nothing changes in the register until you confirm twice.</p></div>';
+  panel.innerHTML = '<div class="panel-h"><h2>Employee changes <span class="tag">sealed packets</span></h2><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="file" id="chgFile" accept=".erchg,text/plain" class="hide" onchange="pickChgFile(this)"><button class="btn btn-sm" data-action="chg-pick">Open packet file</button><button class="btn btn-sm" data-action="chg-scan">Scan EDM folder</button><button class="btn btn-sm btn-primary" data-action="chg-srv">Check server inbox</button></div></div>' +
+    '<div class="panel-b" id="chgList"><p class="tiny dim" style="margin:0">Edits employees make on their own laptop or phone arrive as sealed packets — when the employee presses <b>Send to HR</b> the packet is posted to the HR inbox on the ER Time server (use <b>Check server inbox</b> here), or you can scan the EDM folder / open a packet file. Nothing changes in the register until you confirm twice.</p></div>';
   host.appendChild(panel);
 }
 
