@@ -710,7 +710,7 @@ table.cl-lines-tbl{margin-top:10px;font-size:11.5px} table.cl-lines-tbl td{paddi
    acknowledgment record + Excel export.
    ===================================================================== */
 
-const EDM_BUILD = '2026-12-22 13:30';
+const EDM_BUILD = '2026-12-22 14:30';
 const PACK = {
   version: 'MY-2026.2', verified: '12 Nov 2026',
   minWage: [ { from:'2025-02-01', rate:1700, label:'Minimum Wages Order 2024' }, { from:'2027-06-01', rate:2000, label:'Budget 2027 announcement' } ],
@@ -3729,7 +3729,12 @@ function parseChangePacket(txt){
 }
 async function selfSendStart(){
   const rows = selfPendingDiff();
-  if(!rows.length){ toast('No changes to send — edit your details first'); return; }
+  if(!rows.length){
+    openModal('Send my record to HR again',
+      '<p class="tiny dim" style="margin-top:0">No fields have changed since you last pressed <b>Send to HR</b>. If HR has not received your update, you can <b>send your current record again</b> — the sealed packet carries your full record and HR will see exactly what differs from the register.</p>',
+      '<button class="btn" data-action="close-modal">Cancel</button><button class="btn btn-primary" data-action="self-send-2">Send my record again</button>');
+    return;
+  }
   openModal('Step 1 of 2 · Review your changes',
     '<p class="tiny dim" style="margin-top:0">Only the fields listed below leave this device. Salary, statutory numbers, documents and HR notes are never included.</p>' +
     diffTableHTML(rows, 'Nothing has been sent yet. You will confirm once more before anything is written.'),
@@ -3737,13 +3742,12 @@ async function selfSendStart(){
 }
 async function selfSendConfirm(){
   const rows = selfPendingDiff();
-  if(!rows.length){ toast('No changes left to send'); return; }
   let folder = '';
   try { const h = await idbGet('self-out-handle'); if(h) folder = h.name || 'linked folder'; } catch(e){}
   openModal('Step 2 of 2 · Send to HR',
     '<p class="tiny dim" style="margin-top:0">The changes are sealed with your own password and can only be opened by the register. ' +
     'The packet is sent to the HR inbox; if the server is unreachable it is ' + (folder ? 'written into <b>' + esc(folder) + '</b> for HR to collect.' : 'downloaded as a <span class="mono">.erchg</span> file for you to send to HR.') + '</p>' +
-    diffTableHTML(rows, '') +
+    (rows.length ? diffTableHTML(rows, '') : '<p class="tiny dim" style="margin:6px 0">No changes since your last send — your current record will be sent again.</p>') +
     '<div class="note" style="margin-top:10px">This is the last confirmation. After sending, HR still has to review and accept the change before it reaches the register.</div>',
     '<button class="btn" data-action="self-send-1">Back</button><button class="btn" data-action="self-link-out">' + (folder ? 'Change folder' : 'Link a return folder') + '</button><button class="btn btn-primary" data-action="self-send-go">Send now</button>');
 }
@@ -3777,10 +3781,14 @@ async function selfSendGo(){
     }
   } catch(e){ where = ''; }
   if(!where){ downloadText(baseName, pkt); where = 'downloaded as ' + baseName; }
+  const sentOK = /^sent to HR inbox/.test(where);
   SELF_STORE.blob.sentAt = nowLocalISO();
-  SELF_STORE.blob.snap = JSON.stringify(pickSelfFields(emp));
+  SELF_STORE.blob.sentVia = sentOK ? 'server' : (where.indexOf('written to') === 0 ? 'folder' : 'download');
+  // only clear the pending diff when the packet really reached HR (server inbox or folder);
+  // a plain download stays pending so the employee can send again
+  if(sentOK || SELF_STORE.blob.sentVia === 'folder') SELF_STORE.blob.snap = JSON.stringify(pickSelfFields(emp));
   selfStorePut(SELF_STORE.ic, SELF_STORE.blob);
-  logAction('Changes sent to HR', emp.name || '', 'Sealed packet ' + baseName, { who: emp.name || 'Employee' });
+  logAction('Changes sent to HR', emp.name || '', 'Sealed packet ' + baseName + ' — ' + where, { who: emp.name || 'Employee' });
   closeModal(); renderAll();
   toast('Sent — ' + where);
 }
@@ -3811,8 +3819,8 @@ function selfSyncBar(){
   if(btn){
     const n = selfPendingDiff().length;
     btn.textContent = n ? 'Send to HR (' + n + ')' : 'Send to HR';
-    btn.disabled = !n;
-    btn.title = n ? 'Review and send ' + n + ' changed field(s)' : 'No unsent changes';
+    btn.disabled = false;
+    btn.title = n ? 'Review and send ' + n + ' changed field(s)' : 'Send your current record to HR again';
   }
 }
 async function scanChangeFiles(){
@@ -3951,6 +3959,7 @@ function hrInboxMount(){
   panel.innerHTML = '<div class="panel-h"><h2>Employee changes <span class="tag">sealed packets</span></h2><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="file" id="chgFile" accept=".erchg,text/plain" class="hide" onchange="pickChgFile(this)"><button class="btn btn-sm" data-action="chg-pick">Open packet file</button><button class="btn btn-sm" data-action="chg-scan">Scan EDM folder</button><button class="btn btn-sm btn-primary" data-action="chg-srv">Check server inbox</button></div></div>' +
     '<div class="panel-b" id="chgList"><p class="tiny dim" style="margin:0">Edits employees make on their own laptop or phone arrive as sealed packets — when the employee presses <b>Send to HR</b> the packet is posted to the HR inbox on the ER Time server (use <b>Check server inbox</b> here), or you can scan the EDM folder / open a packet file. Nothing changes in the register until you confirm twice.</p></div>';
   host.appendChild(panel);
+  try { if(localStorage.getItem('ertime.token')) setTimeout(function(){ chgFetchServer(); }, 250); } catch(e){}
 }
 
 /* =====================================================================
